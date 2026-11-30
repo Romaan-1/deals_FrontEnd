@@ -5,9 +5,7 @@ import './index.css';
 
 const API_URL = 'http://localhost:5000/api';
 
-// ==========================================
 // ЛОГОТИП САЙТУ
-// ==========================================
 function PromoLogo({ size = 34, fontSize = '22px' }) {
   return (
     <div style={{ display: 'inline-flex', alignItems: 'center', gap: '10px', userSelect: 'none' }}>
@@ -30,9 +28,8 @@ function PromoLogo({ size = 34, fontSize = '22px' }) {
   );
 }
 
-// ==========================================
+
 // 1. ШАПКА САЙТУ (HEADER)
-// ==========================================
 function Header({
   searchQuery,
   setSearchQuery,
@@ -72,7 +69,7 @@ function Header({
     else if (setShowRegionModal) setShowRegionModal(true);
   };
 
-  // Універсальне визначення теми
+  // Визначення теми
   const isDark = theme ? theme === 'dark' : Boolean(darkMode);
   const handleToggleTheme = () => {
     if (toggleTheme) toggleTheme();
@@ -349,7 +346,7 @@ function MainPage({ user, token, activeRegion, searchQuery, showToast }) {
       </div>
 
       <h3 style={{ fontSize: '20px', fontWeight: 'bold', marginBottom: '16px' }}>
-        {searchQuery ? `Результати пошуку для "${searchQuery}"` : 'Гарячі пропозиції 🔥'}
+        {searchQuery ? `Результати пошуку для "${searchQuery}"` : 'Гарячі пропозиції'}
       </h3>
 
       {promotions.length === 0 ? (
