@@ -573,3 +573,33 @@ body.dark-mode option {
   background-color: #151e32;
   color: #f8fafc;
 }
+
+.google-auth-btn:hover:not(:disabled) {
+  background-color: #f8fafc !important;
+  border-color: #cbd5e1 !important;
+}
+
+body.dark-mode .google-auth-btn {
+  background-color: #1e293b !important;
+  border-color: #334155 !important;
+  color: #f8fafc !important;
+}
+
+body.dark-mode .google-auth-btn:hover:not(:disabled) {
+  background-color: #273549 !important;
+  border-color: #475569 !important;
+}
+
+.google-pill-btn:hover:not(:disabled) {
+  background-color: #e8eaed !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+body.dark-mode .google-pill-btn {
+  background-color: #273549 !important;
+  color: #f8fafc !important;
+}
+
+body.dark-mode .google-pill-btn:hover:not(:disabled) {
+  background-color: #334155 !important;
+}

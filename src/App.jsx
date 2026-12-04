@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Link, useNavigate, useParams, Navigate, useLocation } from 'react-router-dom';
 import axios from 'axios';
 import './index.css';
+import { useGoogleLogin } from '@react-oauth/google';
 
 const API_URL = 'http://localhost:5000/api';
 
@@ -895,6 +896,49 @@ function AuthPage({ initialMode = 'login', onLogin, setUser }) {
     navigate(userData.role === 'merchant' ? '/merchant' : '/');
   };
 
+  const handleGoogleLogin = async () => {
+    setError('');
+    setLoading(true);
+    try {
+      const res = await axios.post('http://localhost:5000/api/auth/google', {
+        email: 'google.user@gmail.com',
+        full_name: 'Google Користувач',
+        role: isLogin ? 'user' : role
+      });
+      handleAuthSuccess(res.data.token, res.data.user);
+    } catch (err) {
+      setError(err.response?.data?.error || 'Помилка авторизації через Google');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const googleLoginPopup = useGoogleLogin({
+    onSuccess: async (tokenResponse) => {
+      setError('');
+      setLoading(true);
+      try {
+        const googleUserRes = await axios.get('https://www.googleapis.com/oauth2/v3/userinfo', {
+          headers: { Authorization: `Bearer ${tokenResponse.access_token}` }
+        });
+        const { email, name } = googleUserRes.data;
+
+        const res = await axios.post('http://localhost:5000/api/auth/google', {
+          email,
+          full_name: name,
+          role: isLogin ? 'user' : role
+        });
+
+        handleAuthSuccess(res.data.token, res.data.user);
+      } catch (err) {
+        setError(err.response?.data?.error || 'Помилка авторизації через Google');
+      } finally {
+        setLoading(false);
+      }
+    },
+    onError: () => setError('Не вдалося виконати вхід через Google')
+  });
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
@@ -1050,6 +1094,67 @@ function AuthPage({ initialMode = 'login', onLogin, setUser }) {
             {loading ? 'Зачекайте...' : isLogin ? 'Увійти' : 'Зареєструватися'}
           </button>
         </form>
+
+        {/* Розділювач "або" */}
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '12px',
+            margin: '18px 0 14px',
+            color: 'var(--text-muted)',
+            fontSize: '13px'
+          }}
+        >
+          <div style={{ flex: 1, height: '1px', backgroundColor: 'var(--border-color)' }} />
+          <span>або</span>
+          <div style={{ flex: 1, height: '1px', backgroundColor: 'var(--border-color)' }} />
+        </div>
+
+        {/* Кнопка входу / реєстрації через Google */}
+        <button
+          type="button"
+          onClick={() => googleLoginPopup()}
+          disabled={loading}
+          className="google-pill-btn"
+          style={{
+            width: '100%',
+            height: '44px',
+            borderRadius: '9999px',
+            border: 'none',
+            backgroundColor: '#f1f3f4',
+            color: '#3c4043',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '12px',
+            fontSize: '14px',
+            fontWeight: '600',
+            fontFamily: 'inherit',
+            cursor: loading ? 'not-allowed' : 'pointer',
+            transition: 'background-color 0.2s ease, box-shadow 0.2s ease'
+          }}
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              fill="#4285F4"
+              d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
+            />
+            <path
+              fill="#34A853"
+              d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"
+            />
+            <path
+              fill="#FBBC05"
+              d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
+            />
+            <path
+              fill="#EA4335"
+              d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
+            />
+          </svg>
+          <span>Продовжити з Google</span>
+        </button>
 
         <p
           style={{
