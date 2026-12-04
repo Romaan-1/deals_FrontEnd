@@ -259,10 +259,62 @@ function MainPage({ user, token, activeRegion, searchQuery, showToast }) {
   const [favorites, setFavorites] = useState([]);
   const [selectedCategory, setSelectedCategory] = useState(null);
   const [selectedPromoModal, setSelectedPromoModal] = useState(null);
+  const [sortBy, setSortBy] = useState('newest');
+  const [discountFilter, setDiscountFilter] = useState('all');
+  const [sortMenuOpen, setSortMenuOpen] = useState(false);
+
+  const sortOptions = [
+    { key: 'newest', label: 'Найновіші' },
+    { key: 'discount', label: 'Найбільша знижка' },
+    { key: 'ending_soon', label: 'Скоро закінчуються' },
+    { key: 'rating', label: 'За рейтингом закладу' }
+  ];
+
+  const currentSort = sortOptions.find((opt) => opt.key === sortBy) || sortOptions[0];
   const navigate = useNavigate();
-  const activePromotions = promotions.filter(
-    (p) => !p.end_date || new Date(p.end_date).getTime() > Date.now()
-  );
+  // Допоміжна функція для витягування відсотка знижки з рядка (напр. "-35%" -> 35)
+  const parseDiscountPercent = (val) => {
+    if (!val) return 0;
+    const match = String(val).match(/(\d+)\s*%/);
+    if (match) return Number(match[1]);
+    const numMatch = String(val).match(/(\d+)/);
+    return numMatch ? Number(numMatch[1]) : 0;
+  };
+
+  // Мапа рейтингів закладів для сортування за рейтингом
+  const placeRatingMap = popularPlaces.reduce((acc, pl) => {
+    acc[Number(pl.id)] = Number(pl.rating || 4.8);
+    return acc;
+  }, {});
+
+  const activePromotions = promotions
+    .filter((p) => !p.end_date || new Date(p.end_date).getTime() > Date.now())
+    .filter((p) => {
+      if (discountFilter === '30') return parseDiscountPercent(p.discount_value) >= 30;
+      if (discountFilter === '50') return parseDiscountPercent(p.discount_value) >= 50;
+      if (discountFilter === 'urgent') {
+        if (!p.end_date) return false;
+        const left = new Date(p.end_date).getTime() - Date.now();
+        return left > 0 && left <= 24 * 60 * 60 * 1000; // менше 24 годин
+      }
+      return true;
+    })
+    .sort((a, b) => {
+      if (sortBy === 'discount') {
+        return parseDiscountPercent(b.discount_value) - parseDiscountPercent(a.discount_value);
+      }
+      if (sortBy === 'ending_soon') {
+        const timeA = a.end_date ? new Date(a.end_date).getTime() : Infinity;
+        const timeB = b.end_date ? new Date(b.end_date).getTime() : Infinity;
+        return timeA - timeB;
+      }
+      if (sortBy === 'rating') {
+        const rA = Number(a.place_rating || placeRatingMap[Number(a.place_id)] || 4.8);
+        const rB = Number(b.place_rating || placeRatingMap[Number(b.place_id)] || 4.8);
+        return rB - rA;
+      }
+      return Number(b.id) - Number(a.id); // 'newest' — найновіші зверху
+    });
 
   useEffect(() => {
     axios.get(`${API_URL}/categories`).then(res => setCategories(res.data)).catch(() => { });
@@ -412,10 +464,215 @@ function MainPage({ user, token, activeRegion, searchQuery, showToast }) {
         ))}
       </div>
 
-      <h3 style={{ fontSize: '20px', fontWeight: 'bold', marginBottom: '16px' }}>
-        {searchQuery ? `Результати пошуку для "${searchQuery}"` : 'Гарячі пропозиції'}
-      </h3>
+      {/* Заголовок секції */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '14px' }}>
+        <h3 style={{ fontSize: '20px', fontWeight: '800', margin: 0 }}>
+          {searchQuery ? `Результати пошуку для "${searchQuery}"` : 'Гарячі пропозиції'}
+        </h3>
+        <span
+          style={{
+            backgroundColor: 'rgba(99, 102, 241, 0.14)',
+            color: '#818cf8',
+            fontSize: '12px',
+            fontWeight: '700',
+            padding: '3px 10px',
+            borderRadius: '999px'
+          }}
+        >
+          {activePromotions.length}
+        </span>
+      </div>
 
+      {/* Один рівний рядок: чип-фільтри зліва + компактне сортування справа */}
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: '12px',
+          flexWrap: 'wrap',
+          marginBottom: '20px'
+        }}
+      >
+        {/* Ліва частина: пігулки фільтрів */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+          {[
+            { key: 'all', label: 'Усі пропозиції' },
+            { key: '30', label: '💸 Знижка від 30%' },
+            { key: '50', label: '🔥 Хіти від 50%' },
+            { key: 'urgent', label: '⚡ Останні 24 год' }
+          ].map((chip) => {
+            const isActive = discountFilter === chip.key;
+            return (
+              <button
+                key={chip.key}
+                type="button"
+                onClick={() => setDiscountFilter(chip.key)}
+                style={{
+                  height: '34px',
+                  padding: '0 14px',
+                  borderRadius: '999px',
+                  fontSize: '13px',
+                  fontWeight: '600',
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  border: isActive
+                    ? '1px solid #6366f1'
+                    : '1px solid var(--border-color, rgba(148, 163, 184, 0.2))',
+                  backgroundColor: isActive ? '#6366f1' : 'var(--bg-surface, #1e293b)',
+                  color: isActive ? '#ffffff' : 'var(--text-secondary, #cbd5e1)',
+                  boxShadow: isActive ? '0 4px 12px rgba(99, 102, 241, 0.25)' : 'none',
+                  transition: 'all 0.18s ease'
+                }}
+              >
+                {chip.label}
+              </button>
+            );
+          })}
+
+          {(discountFilter !== 'all' || sortBy !== 'newest' || selectedCategory !== null) && (
+            <button
+              type="button"
+              onClick={() => {
+                setDiscountFilter('all');
+                setSortBy('newest');
+                setSelectedCategory(null);
+              }}
+              style={{
+                height: '34px',
+                padding: '0 12px',
+                borderRadius: '999px',
+                fontSize: '12px',
+                fontWeight: '600',
+                cursor: 'pointer',
+                border: 'none',
+                backgroundColor: 'rgba(239, 68, 68, 0.12)',
+                color: '#ef4444'
+              }}
+            >
+              ✕ Скинути
+            </button>
+          )}
+        </div>
+
+        {/* Права частина: компактна кнопка сортування + стильний кастомний випадаючий список */}
+        <div style={{ position: 'relative' }}>
+          <button
+            type="button"
+            onClick={() => setSortMenuOpen((prev) => !prev)}
+            style={{
+              height: '34px',
+              padding: '0 14px',
+              borderRadius: '999px',
+              border: sortMenuOpen
+                ? '1px solid #6366f1'
+                : '1px solid var(--border-color, rgba(148, 163, 184, 0.2))',
+              backgroundColor: 'var(--bg-surface, #1e293b)',
+              color: 'var(--text-primary, #f8fafc)',
+              fontSize: '13px',
+              fontWeight: '600',
+              cursor: 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '7px',
+              boxShadow: '0 2px 8px rgba(0, 0, 0, 0.08)',
+              transition: 'all 0.18s ease'
+            }}
+          >
+            <span style={{ color: 'var(--text-muted, #94a3b8)', fontWeight: '500' }}>
+              Сортування:
+            </span>
+            <span>{currentSort.icon}</span>
+            <span>{currentSort.label}</span>
+            <span
+              style={{
+                fontSize: '10px',
+                color: 'var(--text-muted, #94a3b8)',
+                transform: sortMenuOpen ? 'rotate(180deg)' : 'rotate(0deg)',
+                transition: 'transform 0.18s ease',
+                marginLeft: '2px'
+              }}
+            >
+              ▼
+            </span>
+          </button>
+
+          {sortMenuOpen && (
+            <>
+              {/* Прозора підкладка для закриття меню при кліку поза ним */}
+              <div
+                onClick={() => setSortMenuOpen(false)}
+                style={{
+                  position: 'fixed',
+                  inset: 0,
+                  zIndex: 40
+                }}
+              />
+
+              {/* Кастомне випадаюче меню */}
+              <div
+                style={{
+                  position: 'absolute',
+                  top: 'calc(100% + 8px)',
+                  right: 0,
+                  minWidth: '220px',
+                  backgroundColor: 'var(--bg-surface, #1e293b)',
+                  border: '1px solid var(--border-color, rgba(148, 163, 184, 0.2))',
+                  borderRadius: '16px',
+                  padding: '6px',
+                  boxShadow: '0 16px 32px -8px rgba(0, 0, 0, 0.35)',
+                  zIndex: 50,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '2px'
+                }}
+              >
+                {sortOptions.map((opt) => {
+                  const isSelected = sortBy === opt.key;
+                  return (
+                    <button
+                      key={opt.key}
+                      type="button"
+                      onClick={() => {
+                        setSortBy(opt.key);
+                        setSortMenuOpen(false);
+                      }}
+                      style={{
+                        width: '100%',
+                        padding: '9px 12px',
+                        borderRadius: '10px',
+                        border: 'none',
+                        backgroundColor: isSelected
+                          ? 'rgba(99, 102, 241, 0.16)'
+                          : 'transparent',
+                        color: isSelected
+                          ? '#818cf8'
+                          : 'var(--text-primary, #e2e8f0)',
+                        fontSize: '13px',
+                        fontWeight: isSelected ? '700' : '500',
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '10px',
+                        textAlign: 'left',
+                        transition: 'background-color 0.15s ease'
+                      }}
+                    >
+                      <span style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                        <span>{opt.icon}</span>
+                        <span>{opt.label}</span>
+                      </span>
+                      {isSelected && <span style={{ fontSize: '12px' }}>✓</span>}
+                    </button>
+                  );
+                })}
+              </div>
+            </>
+          )}
+        </div>
+      </div>
       {activePromotions.length === 0 ? (
         <div style={{ background: '#fff', padding: '32px', borderRadius: '20px', textAlign: 'center', border: '1px solid #f1f5f9' }}>
           <p style={{ color: '#64748b', fontSize: '15px', marginBottom: '12px' }}>
