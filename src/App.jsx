@@ -4,6 +4,10 @@ import axios from 'axios';
 import './index.css';
 import { useGoogleLogin } from '@react-oauth/google';
 
+const savedToken = localStorage.getItem('token');
+if (savedToken) {
+  axios.defaults.headers.common['Authorization'] = `Bearer ${savedToken}`;
+}
 const API_URL = 'http://localhost:5000/api';
 
 // ЛОГОТИП САЙТУ
@@ -186,6 +190,65 @@ function Header({
   );
 }
 
+function PromoCountdown({ endDate, onExpire }) {
+  const [timeLeft, setTimeLeft] = useState(() => {
+    if (!endDate) return null;
+    return new Date(endDate).getTime() - Date.now();
+  });
+
+  useEffect(() => {
+    if (!endDate) return;
+
+    const interval = setInterval(() => {
+      const diff = new Date(endDate).getTime() - Date.now();
+      if (diff <= 0) {
+        clearInterval(interval);
+        setTimeLeft(0);
+        if (onExpire) onExpire(); // повідомляємо батьківський компонент, що акція закінчилась
+      } else {
+        setTimeLeft(diff);
+      }
+    }, 1000);
+
+    return () => clearInterval(interval);
+  }, [endDate, onExpire]);
+
+  if (!endDate) return null;
+  if (timeLeft <= 0) return null;
+
+  const days = Math.floor(timeLeft / (1000 * 60 * 60 * 24));
+  const hours = Math.floor((timeLeft / (1000 * 60 * 60)) % 24);
+  const minutes = Math.floor((timeLeft / (1000 * 60)) % 60);
+  const seconds = Math.floor((timeLeft / 1000) % 60);
+
+  const pad = (n) => String(n).padStart(2, '0');
+  const isUrgent = timeLeft < 24 * 60 * 60 * 1000; // менше 24 годин
+
+  return (
+    <div
+      style={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: '6px',
+        padding: '4px 10px',
+        borderRadius: '999px',
+        fontSize: '12px',
+        fontWeight: '700',
+        fontVariantNumeric: 'tabular-nums',
+        backgroundColor: isUrgent ? 'rgba(239, 68, 68, 0.14)' : 'rgba(99, 102, 241, 0.12)',
+        color: isUrgent ? '#ef4444' : '#6366f1',
+        marginTop: '8px'
+      }}
+    >
+      <span>⏳</span>
+      <span>
+        {days > 0 ? `${days} дн. ` : ''}
+        {pad(hours)}:{pad(minutes)}:{pad(seconds)}
+      </span>
+    </div>
+  );
+}
+
 // ==========================================
 // 2. ГОЛОВНА СТОРІНКА (MAIN CATALOG)
 // ==========================================
@@ -197,6 +260,9 @@ function MainPage({ user, token, activeRegion, searchQuery, showToast }) {
   const [selectedCategory, setSelectedCategory] = useState(null);
   const [selectedPromoModal, setSelectedPromoModal] = useState(null);
   const navigate = useNavigate();
+  const activePromotions = promotions.filter(
+    (p) => !p.end_date || new Date(p.end_date).getTime() > Date.now()
+  );
 
   useEffect(() => {
     axios.get(`${API_URL}/categories`).then(res => setCategories(res.data)).catch(() => { });
@@ -350,7 +416,7 @@ function MainPage({ user, token, activeRegion, searchQuery, showToast }) {
         {searchQuery ? `Результати пошуку для "${searchQuery}"` : 'Гарячі пропозиції'}
       </h3>
 
-      {promotions.length === 0 ? (
+      {activePromotions.length === 0 ? (
         <div style={{ background: '#fff', padding: '32px', borderRadius: '20px', textAlign: 'center', border: '1px solid #f1f5f9' }}>
           <p style={{ color: '#64748b', fontSize: '15px', marginBottom: '12px' }}>
             У цій категорії або за вашим запитом акцій поки не знайдено.
@@ -366,7 +432,7 @@ function MainPage({ user, token, activeRegion, searchQuery, showToast }) {
         </div>
       ) : (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: '24px', marginTop: '16px' }}>
-          {promotions.map(promo => {
+          {activePromotions.map(promo => {
             const isFav = favorites.includes(Number(promo.id));
 
             return (
@@ -421,23 +487,30 @@ function MainPage({ user, token, activeRegion, searchQuery, showToast }) {
                   <p style={{ fontSize: '13px', color: '#64748b', margin: '0 0 4px 0', fontWeight: '500' }}>
                     🏬 {promo.place_name || 'Заклад'}
                   </p>
-                  <p style={{ fontSize: '12px', color: '#94a3b8', margin: '0 0 16px 0' }}>
+                  <p style={{ fontSize: '12px', color: '#94a3b8', margin: '0 0 8px 0' }}>
                     📍 {promo.address || promo.region_name || 'Адреса закладу'}
                   </p>
+
+                  {/* Таймер зворотного відліку */}
+                  <div style={{ marginBottom: '14px' }}>
+                    <PromoCountdown
+                      endDate={promo.end_date}
+                      onExpire={() =>
+                        setPromotions((prev) => prev.filter((item) => item.id !== promo.id))
+                      }
+                    />
+                  </div>
                 </div>
 
                 <div style={{ display: 'flex', gap: '8px' }}>
                   <button
                     onClick={() => {
                       if (promo.link_url && promo.link_url.trim()) {
-                        // Форматуємо URL (якщо ввели без https://)
                         const targetUrl = promo.link_url.startsWith('http')
                           ? promo.link_url
                           : `https://${promo.link_url}`;
-
                         window.open(targetUrl, '_blank', 'noopener,noreferrer');
                       } else {
-                        // Якщо посилання не заповнили, переводимо на сторінку закладу
                         navigate(`/place/${promo.place_id}`);
                       }
                     }}
@@ -590,6 +663,9 @@ function PlacePage({ token, user, showToast }) {
   if (!placeData) return <div style={{ padding: '40px', textAlign: 'center' }}>Завантаження сторінки закладу...</div>;
 
   const { place, promotions } = placeData;
+  const activePlacePromotions = (promotions || []).filter(
+    (p) => !p.end_date || new Date(p.end_date).getTime() > Date.now()
+  );
 
   if (!place) return <div style={{ padding: '40px', textAlign: 'center' }}>Завантаження...</div>;
 
@@ -668,29 +744,19 @@ function PlacePage({ token, user, showToast }) {
         )}
       </div>
 
-      {/* Назва, рейтинг та адреса */}
-      <div style={{ marginTop: '40px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <div>
-          <h2 style={{ fontSize: '28px', fontWeight: 'bold' }}>{place.name}</h2>
-          <p style={{ color: '#64748b', marginTop: '4px' }}>
-            ⭐ <strong style={{ color: '#1e293b' }}>{place.rating || '4.8'}</strong> ({reviews.length} відгуків) • 📍 {place.address}, {place.region_name}
-          </p>
-        </div>
-      </div>
+
 
       {/* Список активних акцій */}
       <h3 style={{ marginTop: '32px', marginBottom: '16px', fontSize: '20px', fontWeight: 'bold' }}>
-        🔥 Активні акції закладу ({promotions.length})
+        🔥 Активні акції закладу ({activePlacePromotions.length})
       </h3>
 
-      {promotions.length === 0 ? (
+      {activePlacePromotions.length === 0 ? (
         <p style={{ color: '#64748b' }}>Наразі у цього закладу немає активних акцій.</p>
       ) : (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: '20px' }}>
-          {promotions.map(promo => (
-
+          {activePlacePromotions.map(promo => (
             <div key={promo.id} style={{ background: '#fff', borderRadius: '20px', padding: '20px', boxShadow: '0 1px 3px rgba(0,0,0,0.05)' }}>
-              {/* Фото акції (якщо є URL або завантажений файл) */}
               {typeof promo.image_url === 'string' &&
                 (promo.image_url.startsWith('http') || promo.image_url.startsWith('/uploads')) && (
                   <div
@@ -717,7 +783,20 @@ function PlacePage({ token, user, showToast }) {
                 {promo.discount_value}
               </span>
               <h4 style={{ fontSize: '16px', fontWeight: 'bold', margin: '12px 0 8px 0' }}>{promo.title}</h4>
-              <p style={{ color: '#64748b', fontSize: '14px', marginBottom: '12px' }}>{promo.description}</p>
+              <p style={{ color: '#64748b', fontSize: '14px', marginBottom: '8px' }}>{promo.description}</p>
+
+              <div style={{ marginBottom: '12px' }}>
+                <PromoCountdown
+                  endDate={promo.end_date}
+                  onExpire={() =>
+                    setPlaceData((prev) => ({
+                      ...prev,
+                      promotions: prev.promotions.filter((item) => item.id !== promo.id)
+                    }))
+                  }
+                />
+              </div>
+
               {promo.link_url && (
                 <a href={promo.link_url} target="_blank" rel="noopener noreferrer" style={{ display: 'inline-block', background: '#6366f1', color: '#fff', padding: '8px 16px', borderRadius: '10px', textDecoration: 'none', fontWeight: 'bold', fontSize: '13px' }}>
                   🎁 Отримати знижку
@@ -725,6 +804,64 @@ function PlacePage({ token, user, showToast }) {
               )}
             </div>
           ))}
+        </div>
+      )}
+
+      {/* Назва, рейтинг та адреса */}
+      {(place.address || place.city) && (
+        <div
+          style={{
+            marginTop: '20px',
+            marginBottom: '24px',
+            borderRadius: '20px',
+            overflow: 'hidden',
+            border: '1px solid var(--border-color)',
+            backgroundColor: 'var(--bg-surface)',
+            boxShadow: '0 8px 24px -6px rgba(0, 0, 0, 0.08)'
+          }}
+        >
+          <div
+            style={{
+              padding: '12px 18px',
+              borderBottom: '1px solid var(--border-color)',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: '8px'
+            }}
+          >
+            <span style={{ fontWeight: '700', fontSize: '15px' }}>
+              📍 Розташування на карті
+            </span>
+            <a
+              href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+                `${place.name}, ${place.city || ''}, ${place.address || ''}`
+              )}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              style={{
+                fontSize: '13px',
+                fontWeight: '600',
+                color: '#6366f1',
+                textDecoration: 'none'
+              }}
+            >
+              Відкрити в Google Картах ↗
+            </a>
+          </div>
+
+          <iframe
+            title={`Карта ${place.name}`}
+            width="100%"
+            height="260"
+            style={{ border: 0, display: 'block' }}
+            loading="lazy"
+            referrerPolicy="no-referrer-when-downgrade"
+            src={`https://maps.google.com/maps?q=${encodeURIComponent(
+              `${place.name} ${place.city || ''} ${place.address || ''}`
+            )}&t=&z=15&ie=UTF8&iwloc=&output=embed`}
+          />
         </div>
       )}
 
@@ -891,27 +1028,28 @@ function AuthPage({ initialMode = 'login', onLogin, setUser }) {
   const handleAuthSuccess = (token, userData) => {
     localStorage.setItem('token', token);
     localStorage.setItem('user', JSON.stringify(userData));
-    if (onLogin) onLogin(userData);
+    axios.defaults.headers.common['Authorization'] = `Bearer ${token}`;
+    if (onLogin) onLogin(userData, token);
     if (setUser) setUser(userData);
     navigate(userData.role === 'merchant' ? '/merchant' : '/');
   };
 
-  const handleGoogleLogin = async () => {
-    setError('');
-    setLoading(true);
-    try {
-      const res = await axios.post('http://localhost:5000/api/auth/google', {
-        email: 'google.user@gmail.com',
-        full_name: 'Google Користувач',
-        role: isLogin ? 'user' : role
-      });
-      handleAuthSuccess(res.data.token, res.data.user);
-    } catch (err) {
-      setError(err.response?.data?.error || 'Помилка авторизації через Google');
-    } finally {
-      setLoading(false);
-    }
-  };
+  // const handleGoogleLogin = async () => {
+  //   setError('');
+  //   setLoading(true);
+  //   try {
+  //     const res = await axios.post('http://localhost:5000/api/auth/google', {
+  //       email: 'google.user@gmail.com',
+  //       full_name: 'Google Користувач',
+  //       role: isLogin ? 'user' : role
+  //     });
+  //     handleAuthSuccess(res.data.token, res.data.user);
+  //   } catch (err) {
+  //     setError(err.response?.data?.error || 'Помилка авторизації через Google');
+  //   } finally {
+  //     setLoading(false);
+  //   }
+  // };
 
   const googleLoginPopup = useGoogleLogin({
     onSuccess: async (tokenResponse) => {
@@ -931,7 +1069,7 @@ function AuthPage({ initialMode = 'login', onLogin, setUser }) {
 
         handleAuthSuccess(res.data.token, res.data.user);
       } catch (err) {
-        setError(err.response?.data?.error || 'Помилка авторизації через Google');
+        setError(err.response?.data?.error || err.response?.data?.message || 'Помилка авторизації через Google');
       } finally {
         setLoading(false);
       }
@@ -1221,6 +1359,11 @@ function MerchantCabinet({ user: propUser, regions: propRegions, categories: pro
   const token = localStorage.getItem('token');
   const authHeaders = { headers: { Authorization: `Bearer ${token}` } };
 
+  const [endDate, setEndDate] = useState(() => {
+    const d = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000);
+    return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  });
+
   const fetchMerchantData = async () => {
     try {
       setLoading(true);
@@ -1328,7 +1471,8 @@ function MerchantCabinet({ user: propUser, regions: propRegions, categories: pro
         'http://localhost:5000/api/promotions',
         {
           ...promoForm,
-          place_id: Number(promoForm.place_id)
+          place_id: Number(promoForm.place_id),
+          end_date: endDate
         },
         authHeaders
       );
@@ -1934,6 +2078,16 @@ function MerchantCabinet({ user: propUser, regions: propRegions, categories: pro
                       }
                       required
                     />
+
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                      <label style={{ fontSize: '12px', color: 'var(--text-muted)' }}>Діє до (дата та час):</label>
+                      <input
+                        type="datetime-local"
+                        value={endDate}
+                        onChange={(e) => setEndDate(e.target.value)}
+                        required
+                      />
+                    </div>
 
                     <textarea
                       rows="3"
