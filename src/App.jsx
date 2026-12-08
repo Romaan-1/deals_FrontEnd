@@ -1595,6 +1595,7 @@ function MerchantCabinet({ user: propUser, regions: propRegions, categories: pro
   const [allPromotions, setAllPromotions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
+  const [editingPromo, setEditingPromo] = useState(null);
 
   const [placeForm, setPlaceForm] = useState({
     name: '',
@@ -1756,6 +1757,50 @@ function MerchantCabinet({ user: propUser, regions: propRegions, categories: pro
       fetchMerchantData();
     } catch (err) {
       alert('Не вдалося видалити акцію');
+    }
+  };
+
+  // Відкрити форму редагування з даними обраної акції
+  const startEditPromo = (pr) => {
+    let formattedEnd = '';
+    if (pr.end_date) {
+      const d = new Date(pr.end_date);
+      formattedEnd = new Date(d.getTime() - d.getTimezoneOffset() * 60000)
+        .toISOString()
+        .slice(0, 16);
+    }
+
+    setEditingPromo({
+      id: pr.id,
+      place_id: pr.place_id,
+      title: pr.title || '',
+      description: pr.description || '',
+      discount_value: pr.discount_value || '',
+      image_url: pr.image_url || '',
+      link_url: pr.link_url || '',
+      end_date: formattedEnd
+    });
+  };
+
+  // Зберегти оновлену акцію
+  const handleUpdatePromo = async (e) => {
+    e.preventDefault();
+    if (!editingPromo) return;
+
+    try {
+      await axios.put(
+        `http://localhost:5000/api/promotions/${editingPromo.id}`,
+        {
+          ...editingPromo,
+          place_id: Number(editingPromo.place_id),
+          end_date: editingPromo.end_date || null
+        },
+        authHeaders
+      );
+      setEditingPromo(null);
+      await fetchMerchantData();
+    } catch (err) {
+      alert(err.response?.data?.error || 'Помилка оновлення акції');
     }
   };
 
@@ -2221,6 +2266,134 @@ function MerchantCabinet({ user: propUser, regions: propRegions, categories: pro
                     </button>
                   </div>
 
+                  {/* Форма редагування обраної акції */}
+                  {editingPromo && (
+                    <div
+                      style={{
+                        backgroundColor: 'var(--bg-page)',
+                        border: '1px solid #6366f1',
+                        borderRadius: '18px',
+                        padding: '20px',
+                        marginBottom: '22px'
+                      }}
+                    >
+                      <div
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          marginBottom: '14px'
+                        }}
+                      >
+                        <h3 style={{ fontSize: '16px', fontWeight: '800', margin: 0 }}>
+                          ✏️ Редагування акції
+                        </h3>
+                        <button
+                          type="button"
+                          onClick={() => setEditingPromo(null)}
+                          style={{
+                            background: 'none',
+                            border: 'none',
+                            color: 'var(--text-muted)',
+                            cursor: 'pointer',
+                            fontWeight: '700'
+                          }}
+                        >
+                          ✕ Скасувати
+                        </button>
+                      </div>
+
+                      <form
+                        onSubmit={handleUpdatePromo}
+                        style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}
+                      >
+                        <select
+                          value={editingPromo.place_id}
+                          onChange={(e) =>
+                            setEditingPromo({ ...editingPromo, place_id: e.target.value })
+                          }
+                          required
+                        >
+                          {myPlaces.map((pl) => (
+                            <option key={pl.id} value={pl.id}>
+                              {pl.name}
+                            </option>
+                          ))}
+                        </select>
+
+                        <input
+                          type="text"
+                          placeholder="Заголовок акції"
+                          value={editingPromo.title}
+                          onChange={(e) =>
+                            setEditingPromo({ ...editingPromo, title: e.target.value })
+                          }
+                          required
+                        />
+
+                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                          <input
+                            type="text"
+                            placeholder="Розмір знижки (напр. -30%)"
+                            value={editingPromo.discount_value}
+                            onChange={(e) =>
+                              setEditingPromo({ ...editingPromo, discount_value: e.target.value })
+                            }
+                            required
+                          />
+
+                          <input
+                            type="datetime-local"
+                            value={editingPromo.end_date}
+                            onChange={(e) =>
+                              setEditingPromo({ ...editingPromo, end_date: e.target.value })
+                            }
+                          />
+                        </div>
+
+                        <textarea
+                          rows="2"
+                          placeholder="Опис умов акції..."
+                          value={editingPromo.description}
+                          onChange={(e) =>
+                            setEditingPromo({ ...editingPromo, description: e.target.value })
+                          }
+                        />
+
+                        <input
+                          type="text"
+                          placeholder="Посилання на сайт або промокод"
+                          value={editingPromo.link_url}
+                          onChange={(e) =>
+                            setEditingPromo({ ...editingPromo, link_url: e.target.value })
+                          }
+                        />
+
+                        <input
+                          type="text"
+                          placeholder="URL фото акції"
+                          value={editingPromo.image_url}
+                          onChange={(e) =>
+                            setEditingPromo({ ...editingPromo, image_url: e.target.value })
+                          }
+                        />
+
+                        <div style={{ display: 'flex', gap: '10px', marginTop: '4px' }}>
+                          <button type="submit" className="btn btn-primary">
+                            💾 Зберегти зміни
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-secondary"
+                            onClick={() => setEditingPromo(null)}
+                          >
+                            Скасувати
+                          </button>
+                        </div>
+                      </form>
+                    </div>
+                  )}
+
                   {myPromotions.length === 0 ? (
                     <p style={{ color: 'var(--text-muted)' }}>
                       У ваших закладів ще немає активних акцій.
@@ -2238,7 +2411,8 @@ function MerchantCabinet({ user: propUser, regions: propRegions, categories: pro
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'space-between',
-                            gap: '16px'
+                            gap: '16px',
+                            flexWrap: 'wrap'
                           }}
                         >
                           <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
@@ -2280,13 +2454,31 @@ function MerchantCabinet({ user: propUser, regions: propRegions, categories: pro
                             </div>
                           </div>
 
-                          <button
-                            type="button"
-                            className="btn btn-danger"
-                            onClick={() => handleDeletePromo(pr.id)}
-                          >
-                            Видалити
-                          </button>
+                          <div style={{ display: 'flex', gap: '8px' }}>
+                            <button
+                              type="button"
+                              onClick={() => startEditPromo(pr)}
+                              style={{
+                                padding: '8px 14px',
+                                borderRadius: '10px',
+                                border: '1px solid var(--border-color)',
+                                backgroundColor: 'var(--bg-surface)',
+                                color: 'var(--text-primary)',
+                                fontWeight: '600',
+                                fontSize: '13px',
+                                cursor: 'pointer'
+                              }}
+                            >
+                              Редагувати
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-danger"
+                              onClick={() => handleDeletePromo(pr.id)}
+                            >
+                              Видалити
+                            </button>
+                          </div>
                         </div>
                       ))}
                     </div>
