@@ -498,9 +498,9 @@ function MainPage({ user, token, activeRegion, searchQuery, showToast }) {
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
           {[
             { key: 'all', label: 'Усі пропозиції' },
-            { key: '30', label: '💸 Знижка від 30%' },
-            { key: '50', label: '🔥 Хіти від 50%' },
-            { key: 'urgent', label: '⚡ Останні 24 год' }
+            { key: '30', label: 'Знижка від 30%' },
+            { key: '50', label: 'Хіти від 50%' },
+            { key: 'urgent', label: 'Останні 24 год' }
           ].map((chip) => {
             const isActive = discountFilter === chip.key;
             return (
@@ -858,7 +858,7 @@ function PlacePage({ token, user, showToast }) {
   const [submitting, setSubmitting] = useState(false);
   const isImageUrl = (url) => typeof url === 'string' && (url.startsWith('http') || url.startsWith('/uploads'));
 
-  // 🔄 Завантаження інформації про заклад та його відгуків
+  // Завантаження інформації про заклад та його відгуків
   const fetchPlaceDetails = () => {
     axios.get(`${API_URL}/places/${id}`)
       .then(res => setPlaceData(res.data))
@@ -874,7 +874,7 @@ function PlacePage({ token, user, showToast }) {
   }, [id]);
 
 
-  // 📝 Відправка нового відгуку
+  // Відправка нового відгуку
   const handleAddReview = (e) => {
     e.preventDefault();
     if (!token) {
@@ -900,7 +900,7 @@ function PlacePage({ token, user, showToast }) {
       .finally(() => setSubmitting(false));
   };
 
-  // 🗑️ Видалення відгуку
+  // Видалення відгуку
   const handleDeleteReview = (reviewId) => {
     if (!window.confirm('Видалити цей відгук?')) return;
 
@@ -1002,10 +1002,73 @@ function PlacePage({ token, user, showToast }) {
       </div>
 
 
+      {/* Інформаційна картка закладу: рейтинг, адреса, графік роботи та контакти */}
+      <div
+        style={{
+          marginTop: '16px',
+          backgroundColor: 'var(--bg-surface)',
+          border: '1px solid var(--border-color)',
+          borderRadius: '20px',
+          padding: '18px 22px',
+          display: 'flex',
+          flexWrap: 'wrap',
+          gap: '16px 28px',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          boxShadow: '0 4px 16px rgba(0, 0, 0, 0.04)'
+        }}
+      >
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '14px 24px', alignItems: 'center' }}>
+          <span
+            style={{
+              backgroundColor: 'rgba(251, 191, 36, 0.14)',
+              color: '#f59e0b',
+              padding: '5px 12px',
+              borderRadius: '999px',
+              fontWeight: '700',
+              fontSize: '13px'
+            }}
+          >
+            ⭐ {Number(place.rating || 4.8).toFixed(1)} ({reviews.length} відгуків)
+          </span>
+
+          {(place.city || place.address) && (
+            <span style={{ fontSize: '14px', color: 'var(--text-secondary)', fontWeight: '500' }}>
+              📍 {[place.city, place.address].filter(Boolean).join(', ')}
+            </span>
+          )}
+
+          {place.working_hours && (
+            <span style={{ fontSize: '14px', color: 'var(--text-secondary)', fontWeight: '500' }}>
+              🕒 {place.working_hours}
+            </span>
+          )}
+        </div>
+
+        {place.phone && (
+          <a
+            href={`tel:${place.phone.replace(/[^\d+]/g, '')}`}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px',
+              backgroundColor: 'rgba(99, 102, 241, 0.12)',
+              color: '#6366f1',
+              padding: '8px 14px',
+              borderRadius: '12px',
+              fontWeight: '700',
+              fontSize: '13px',
+              textDecoration: 'none'
+            }}
+          >
+            📞 {place.phone}
+          </a>
+        )}
+      </div>
 
       {/* Список активних акцій */}
       <h3 style={{ marginTop: '32px', marginBottom: '16px', fontSize: '20px', fontWeight: 'bold' }}>
-        🔥 Активні акції закладу ({activePlacePromotions.length})
+        Активні акції закладу ({activePlacePromotions.length})
       </h3>
 
       {activePlacePromotions.length === 0 ? (
@@ -1596,13 +1659,16 @@ function MerchantCabinet({ user: propUser, regions: propRegions, categories: pro
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [editingPromo, setEditingPromo] = useState(null);
+  const [editingPlace, setEditingPlace] = useState(null);
 
   const [placeForm, setPlaceForm] = useState({
     name: '',
     address: '',
     region_id: '',
     category_id: '',
-    logo_url: ''
+    logo_url: '',
+    working_hours: '',
+    phone: ''
   });
 
   const [promoForm, setPromoForm] = useState({
@@ -1708,12 +1774,49 @@ function MerchantCabinet({ user: propUser, regions: propRegions, categories: pro
         address: '',
         region_id: regions[0]?.id || '',
         category_id: categories[0]?.id || '',
-        logo_url: ''
+        logo_url: '',
+        working_hours: '',
+        phone: ''
       });
       await fetchMerchantData();
       setActiveTab('places');
     } catch (err) {
       alert(err.response?.data?.error || 'Помилка створення закладу');
+    }
+  };
+  // Відкрити форму редагування закладу
+  const startEditPlace = (pl) => {
+    setEditingPlace({
+      id: pl.id,
+      name: pl.name || '',
+      address: pl.address || '',
+      region_id: pl.region_id || regions[0]?.id || '',
+      category_id: pl.category_id || categories[0]?.id || '',
+      logo_url: pl.logo_url || '',
+      working_hours: pl.working_hours || '',
+      phone: pl.phone || ''
+    });
+  };
+
+  // Зберегти оновлені дані закладу
+  const handleUpdatePlace = async (e) => {
+    e.preventDefault();
+    if (!editingPlace) return;
+
+    try {
+      await axios.put(
+        `http://localhost:5000/api/places/${editingPlace.id}`,
+        {
+          ...editingPlace,
+          region_id: Number(editingPlace.region_id),
+          category_id: Number(editingPlace.category_id)
+        },
+        authHeaders
+      );
+      setEditingPlace(null);
+      await fetchMerchantData();
+    } catch (err) {
+      alert(err.response?.data?.error || 'Помилка оновлення закладу');
     }
   };
 
@@ -2100,6 +2203,142 @@ function MerchantCabinet({ user: propUser, regions: propRegions, categories: pro
                     </button>
                   </div>
 
+                  {/* Форма редагування закладу */}
+                  {editingPlace && (
+                    <div
+                      style={{
+                        backgroundColor: 'var(--bg-page)',
+                        border: '1px solid #6366f1',
+                        borderRadius: '18px',
+                        padding: '20px',
+                        marginBottom: '22px'
+                      }}
+                    >
+                      <div
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          marginBottom: '14px'
+                        }}
+                      >
+                        <h3 style={{ fontSize: '16px', fontWeight: '800', margin: 0 }}>
+                          ✏️ Редагування закладу
+                        </h3>
+                        <button
+                          type="button"
+                          onClick={() => setEditingPlace(null)}
+                          style={{
+                            background: 'none',
+                            border: 'none',
+                            color: 'var(--text-muted)',
+                            cursor: 'pointer',
+                            fontWeight: '700'
+                          }}
+                        >
+                          ✕ Скасувати
+                        </button>
+                      </div>
+
+                      <form
+                        onSubmit={handleUpdatePlace}
+                        style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}
+                      >
+                        <input
+                          type="text"
+                          placeholder="Назва закладу"
+                          value={editingPlace.name}
+                          onChange={(e) =>
+                            setEditingPlace({ ...editingPlace, name: e.target.value })
+                          }
+                          required
+                        />
+
+                        <input
+                          type="text"
+                          placeholder="Адреса закладу"
+                          value={editingPlace.address}
+                          onChange={(e) =>
+                            setEditingPlace({ ...editingPlace, address: e.target.value })
+                          }
+                          required
+                        />
+
+                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                          <select
+                            value={editingPlace.region_id}
+                            onChange={(e) =>
+                              setEditingPlace({ ...editingPlace, region_id: e.target.value })
+                            }
+                            required
+                          >
+                            {regions.map((r) => (
+                              <option key={r.id} value={r.id}>
+                                {r.name}
+                              </option>
+                            ))}
+                          </select>
+
+                          <select
+                            value={editingPlace.category_id}
+                            onChange={(e) =>
+                              setEditingPlace({ ...editingPlace, category_id: e.target.value })
+                            }
+                            required
+                          >
+                            {categories.map((c) => (
+                              <option key={c.id} value={c.id}>
+                                {c.name}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                          <input
+                            type="text"
+                            placeholder="Графік роботи (напр. Пн-Нд 09:00–21:00)"
+                            value={editingPlace.working_hours}
+                            onChange={(e) =>
+                              setEditingPlace({ ...editingPlace, working_hours: e.target.value })
+                            }
+                          />
+
+                          <input
+                            type="tel"
+                            placeholder="Телефон (напр. +380 67 123 45 67)"
+                            value={editingPlace.phone}
+                            onChange={(e) =>
+                              setEditingPlace({ ...editingPlace, phone: e.target.value })
+                            }
+                          />
+                        </div>
+
+                        <input
+                          type="text"
+                          placeholder="URL фото або логотипу"
+                          value={editingPlace.logo_url}
+                          onChange={(e) =>
+                            setEditingPlace({ ...editingPlace, logo_url: e.target.value })
+                          }
+                        />
+
+                        <div style={{ display: 'flex', gap: '10px', marginTop: '4px' }}>
+                          <button type="submit" className="btn btn-primary">
+                            💾 Зберегти зміни
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-secondary"
+                            onClick={() => setEditingPlace(null)}
+                          >
+                            Скасувати
+                          </button>
+                        </div>
+                      </form>
+                    </div>
+                  )}
+
                   {myPlaces.length === 0 ? (
                     <p style={{ color: 'var(--text-muted)' }}>
                       У вас ще немає створених закладів. Натисніть «+ Додати заклад».
@@ -2117,7 +2356,8 @@ function MerchantCabinet({ user: propUser, regions: propRegions, categories: pro
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'space-between',
-                            gap: '16px'
+                            gap: '16px',
+                            flexWrap: 'wrap'
                           }}
                         >
                           <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
@@ -2141,24 +2381,44 @@ function MerchantCabinet({ user: propUser, regions: propRegions, categories: pro
                               <div style={{ fontWeight: '700', fontSize: '16px' }}>{pl.name}</div>
                               <div style={{ fontSize: '13px', color: 'var(--text-muted)' }}>
                                 📍 {pl.address} • ⭐ {Number(pl.rating || 4.5).toFixed(1)}
+                                {pl.working_hours ? ` • 🕒 ${pl.working_hours}` : ''}
                               </div>
                             </div>
                           </div>
 
-                          <span
-                            style={{
-                              padding: '6px 12px',
-                              borderRadius: '999px',
-                              fontSize: '12px',
-                              fontWeight: '700',
-                              backgroundColor: pl.is_verified
-                                ? 'rgba(16, 185, 129, 0.15)'
-                                : 'rgba(245, 158, 11, 0.15)',
-                              color: pl.is_verified ? '#10b981' : '#f59e0b'
-                            }}
-                          >
-                            {pl.is_verified ? 'Підтверджено' : 'Очікує модерації'}
-                          </span>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                            <span
+                              style={{
+                                padding: '6px 12px',
+                                borderRadius: '999px',
+                                fontSize: '12px',
+                                fontWeight: '700',
+                                backgroundColor: pl.is_verified
+                                  ? 'rgba(16, 185, 129, 0.15)'
+                                  : 'rgba(245, 158, 11, 0.15)',
+                                color: pl.is_verified ? '#10b981' : '#f59e0b'
+                              }}
+                            >
+                              {pl.is_verified ? 'Підтверджено' : 'Очікує модерації'}
+                            </span>
+
+                            <button
+                              type="button"
+                              onClick={() => startEditPlace(pl)}
+                              style={{
+                                padding: '7px 14px',
+                                borderRadius: '10px',
+                                border: '1px solid var(--border-color)',
+                                backgroundColor: 'var(--bg-surface)',
+                                color: 'var(--text-primary)',
+                                fontWeight: '600',
+                                fontSize: '13px',
+                                cursor: 'pointer'
+                              }}
+                            >
+                              ✏️ Редагувати
+                            </button>
+                          </div>
                         </div>
                       ))}
                     </div>
@@ -2218,6 +2478,24 @@ function MerchantCabinet({ user: propUser, regions: propRegions, categories: pro
                           </option>
                         ))}
                       </select>
+                    </div>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                      <input
+                        type="text"
+                        placeholder="Графік роботи (напр. Пн-Нд 09:00–21:00)"
+                        value={placeForm.working_hours}
+                        onChange={(e) =>
+                          setPlaceForm({ ...placeForm, working_hours: e.target.value })
+                        }
+                      />
+
+                      <input
+                        type="tel"
+                        placeholder="Телефон (напр. +380 67 123 45 67)"
+                        value={placeForm.phone}
+                        onChange={(e) => setPlaceForm({ ...placeForm, phone: e.target.value })}
+                      />
                     </div>
 
                     <input
