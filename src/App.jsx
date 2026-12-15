@@ -3332,14 +3332,24 @@ function AdminPanel({ user: propUser }) {
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'space-between',
-                            gap: '16px'
+                            gap: '16px',
+                            flexWrap: 'wrap'
                           }}
                         >
                           <div>
-                            <div style={{ fontWeight: '700', fontSize: '16px' }}>{pl.name}</div>
-                            <div style={{ fontSize: '13px', color: 'var(--text-muted)' }}>
-                              📍 {pl.address}
+                            <div style={{ fontWeight: '700', fontSize: '16px', marginBottom: '4px' }}>
+                              {pl.name}
                             </div>
+                            <div style={{ fontSize: '13px', color: 'var(--text-muted)' }}>
+                              📍 {pl.region_name ? `${pl.region_name}, ` : ''}{pl.address}
+                              {pl.working_hours ? ` • 🕒 ${pl.working_hours}` : ''}
+                              {pl.phone ? ` • 📞 ${pl.phone}` : ''}
+                            </div>
+                            {pl.owner_email && (
+                              <div style={{ fontSize: '12px', color: '#6366f1', marginTop: '4px' }}>
+                                👤 Власник: {pl.owner_name || 'Merchant'} ({pl.owner_email})
+                              </div>
+                            )}
                           </div>
 
                           <div style={{ display: 'flex', gap: '8px' }}>
@@ -3348,14 +3358,14 @@ function AdminPanel({ user: propUser }) {
                               className="btn btn-primary"
                               onClick={() => handleApprovePlace(pl.id, true)}
                             >
-                              Підтвердити
+                              ✓ Підтвердити
                             </button>
                             <button
                               type="button"
                               className="btn btn-danger"
                               onClick={() => handleApprovePlace(pl.id, false)}
                             >
-                              Відхилити
+                              ✕ Відхилити
                             </button>
                           </div>
                         </div>
