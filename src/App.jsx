@@ -1,17 +1,74 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { BrowserRouter, Routes, Route, Link, useNavigate, useParams, Navigate, useLocation } from 'react-router-dom';
 import axios from 'axios';
 import './index.css';
 import { useGoogleLogin } from '@react-oauth/google';
+import {
+  Search, X, MapPin, ChevronDown, ChevronLeft, ChevronRight, Check, Sun, Moon, Heart, Shield, Store,
+  LogOut, Sparkles, Coffee, UtensilsCrossed, Pizza, Laptop, Smartphone, ShoppingCart, Shirt, Pill,
+  Dumbbell, Fuel, Car, Scissors, Baby, House, Gamepad2, Plane, BookOpen, Flower2, PawPrint, Wine, Cake,
+  Tag, Gift, Star, Plus, SearchX, RotateCcw, Flame, ArrowRight, Mail, Clock, TicketPercent, Building2,
+  CircleCheck, CircleAlert
+} from 'lucide-react';
 
 const savedToken = localStorage.getItem('token');
 if (savedToken) {
   axios.defaults.headers.common['Authorization'] = `Bearer ${savedToken}`;
 }
-const API_URL = 'http://localhost:5000/api';
+const BACKEND_URL = 'http://localhost:5000';
+const API_URL = `${BACKEND_URL}/api`;
+
+// ==========================================
+// ДОПОМІЖНІ ФУНКЦІЇ ДЛЯ ВІЗУАЛУ
+// ==========================================
+const isImageUrl = (url) =>
+  typeof url === 'string' && (url.startsWith('http') || url.startsWith('/uploads'));
+
+const resolveImageUrl = (url) =>
+  typeof url === 'string' && url.startsWith('/uploads') ? `${BACKEND_URL}${url}` : url;
+
+// Українські відмінки: 1 акція, 2 акції, 5 акцій
+const pluralUk = (n, [one, few, many]) => {
+  const n10 = Math.abs(n) % 10;
+  const n100 = Math.abs(n) % 100;
+  if (n10 === 1 && n100 !== 11) return one;
+  if (n10 >= 2 && n10 <= 4 && (n100 < 12 || n100 > 14)) return few;
+  return many;
+};
+
+// Іконка категорії за назвою (замість різнокаліберних емодзі)
+const CATEGORY_ICON_RULES = [
+  [/піц|pizza/i, Pizza],
+  [/ресторан|їжа|бургер|суш|food/i, UtensilsCrossed],
+  [/кав|кафе|coffee/i, Coffee],
+  [/електрон|техн|гаджет|комп/i, Laptop],
+  [/мобіл|телефон|зв.яз/i, Smartphone],
+  [/супермаркет|продукт|маркет|гастроном/i, ShoppingCart],
+  [/одяг|шопінг|взутт|мода/i, Shirt],
+  [/аптек|здоров|медиц/i, Pill],
+  [/спорт|фітнес|зал/i, Dumbbell],
+  [/азс|пальн|заправ/i, Fuel],
+  [/авто|машин/i, Car],
+  [/краса|салон|перукар|барбер|косметик/i, Scissors],
+  [/дит|іграшк/i, Baby],
+  [/дім|меблі|ремонт|інтер/i, House],
+  [/розваг|ігр|кіно|квест/i, Gamepad2],
+  [/подорож|тур|готел|відпоч/i, Plane],
+  [/книг|освіт|курс|навчан/i, BookOpen],
+  [/квіт/i, Flower2],
+  [/тварин|зоо/i, PawPrint],
+  [/алког|вино|бар|паб/i, Wine],
+  [/кондитер|солод|десерт|пекар/i, Cake]
+];
+
+function CategoryIcon({ name = '', size = 16 }) {
+  const match = CATEGORY_ICON_RULES.find(([re]) => re.test(name));
+  const Icon = match ? match[1] : Tag;
+  return <Icon size={size} strokeWidth={2} />;
+}
 
 // ЛОГОТИП САЙТУ
-function PromoLogo({ size = 34, fontSize = '22px' }) {
+function PromoLogo({ size = 34, withText = false }) {
   return (
     <div style={{ display: 'inline-flex', alignItems: 'center', gap: '10px', userSelect: 'none' }}>
       <svg width={size} height={size} viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -29,10 +86,113 @@ function PromoLogo({ size = 34, fontSize = '22px' }) {
         <circle cx="14.5" cy="14.5" r="1.6" fill="#4f46e5" />
         <circle cx="26.5" cy="9.5" r="2.5" fill="#fbbf24" />
       </svg>
+      {withText && (
+        <span className="logo-text">
+          Promo<span>HUB</span>
+        </span>
+      )}
     </div>
   );
 }
 
+// МЕНЮ КОРИСТУВАЧА (аватар + випадаючий список)
+function UserMenu({ user, onLogout }) {
+  const [open, setOpen] = useState(false);
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  const displayName = user.full_name || user.email || 'Користувач';
+  const firstName = displayName.split(/\s+/)[0];
+  const initials = displayName
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((w) => w[0])
+    .slice(0, 2)
+    .join('')
+    .toUpperCase();
+
+  const roleLabel =
+    { admin: 'Адміністратор', merchant: 'Бізнес', user: 'Користувач' }[user.role] || 'Користувач';
+
+  // Закриваємо меню при переході на іншу сторінку та по Escape
+  useEffect(() => {
+    setOpen(false);
+  }, [location.pathname]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e) => e.key === 'Escape' && setOpen(false);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open]);
+
+  const go = (path) => {
+    setOpen(false);
+    navigate(path);
+  };
+
+  return (
+    <div className="user-menu">
+      <button
+        type="button"
+        className={`user-menu-trigger ${open ? 'open' : ''}`}
+        onClick={() => setOpen((v) => !v)}
+        aria-haspopup="menu"
+        aria-expanded={open}
+      >
+        <span className="avatar">{initials}</span>
+        <span className="user-menu-name">{firstName}</span>
+        <ChevronDown size={14} className={`chevron ${open ? 'rotated' : ''}`} />
+      </button>
+
+      {open && (
+        <>
+          <div className="dropdown-backdrop" onClick={() => setOpen(false)} />
+          <div className="user-menu-dropdown" role="menu">
+            <div className="user-menu-head">
+              <span className="avatar avatar-lg">{initials}</span>
+              <div style={{ minWidth: 0 }}>
+                <div className="user-menu-fullname">{displayName}</div>
+                {user.email && <div className="user-menu-email">{user.email}</div>}
+                <span className={`role-badge role-${user.role || 'user'}`}>{roleLabel}</span>
+              </div>
+            </div>
+
+            <div className="dropdown-sep" />
+
+            <button type="button" className="dropdown-item" onClick={() => go('/favorites')}>
+              <Heart size={16} /> Обране
+            </button>
+            {(user.role === 'merchant' || user.role === 'admin') && (
+              <button type="button" className="dropdown-item" onClick={() => go('/merchant')}>
+                <Store size={16} /> Кабінет закладу
+              </button>
+            )}
+            {user.role === 'admin' && (
+              <button type="button" className="dropdown-item" onClick={() => go('/admin')}>
+                <Shield size={16} /> Адмін-панель
+              </button>
+            )}
+
+            <div className="dropdown-sep" />
+
+            <button
+              type="button"
+              className="dropdown-item danger"
+              onClick={() => {
+                setOpen(false);
+                if (onLogout) onLogout();
+                navigate('/');
+              }}
+            >
+              <LogOut size={16} /> Вийти
+            </button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
 
 // 1. ШАПКА САЙТУ (HEADER)
 function Header({
@@ -52,13 +212,6 @@ function Header({
 }) {
   const location = useLocation();
   const navigate = useNavigate();
-  const [pressedBtn, setPressedBtn] = useState(null);
-
-  const triggerClickFeedback = (btnKey, action) => {
-    setPressedBtn(btnKey);
-    setTimeout(() => setPressedBtn(null), 220);
-    if (action) action();
-  };
 
   const isActivePath = (path) => location.pathname === path;
 
@@ -81,49 +234,61 @@ function Header({
     else if (setTheme) setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
   };
 
+  // Пошук працює з будь-якої сторінки: переносимо користувача на каталог
+  const handleSearchChange = (value) => {
+    if (setSearchQuery) setSearchQuery(value);
+    if (location.pathname !== '/') navigate('/');
+  };
+
   return (
     <header className="header">
       <div className="header-inner">
         <div className="header-left">
-          <Link
-            to="/"
-            className="logo-link"
-            style={{
-              textDecoration: 'none',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '10px',
-              flexShrink: 0
-            }}
-          >
-            <PromoLogo />
+          <Link to="/" className="logo-link" aria-label="PromoHUB — на головну">
+            <PromoLogo withText />
           </Link>
 
-          <input
-            type="text"
-            className="header-search"
-            placeholder="Пошук акцій, брендів, товарів..."
-            value={searchQuery || ''}
-            onChange={(e) => setSearchQuery && setSearchQuery(e.target.value)}
-          />
+          <div className="header-search-wrap">
+            <Search size={16} className="header-search-icon" />
+            <input
+              type="text"
+              className="header-search"
+              placeholder="Пошук акцій, брендів, товарів..."
+              value={searchQuery || ''}
+              onChange={(e) => handleSearchChange(e.target.value)}
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                className="header-search-clear"
+                onClick={() => setSearchQuery && setSearchQuery('')}
+                aria-label="Очистити пошук"
+              >
+                <X size={14} />
+              </button>
+            )}
+          </div>
 
           <button
             type="button"
-            className={`nav-pill-btn ${regionLabel && regionLabel !== 'Усі міста' ? 'active' : ''
-              }`}
+            className={`nav-pill-btn ${regionLabel !== 'Усі міста' ? 'active' : ''}`}
             onClick={handleOpenRegions}
           >
-            {regionLabel} ▾
+            <MapPin size={15} />
+            <span>{regionLabel}</span>
+            <ChevronDown size={14} />
           </button>
         </div>
 
         <div className="header-right">
           <button
             type="button"
-            className={`nav-pill-btn ${pressedBtn === 'theme' ? 'active' : ''}`}
-            onClick={() => triggerClickFeedback('theme', handleToggleTheme)}
+            className="nav-pill-btn icon-pill"
+            onClick={handleToggleTheme}
+            title={isDark ? 'Світла тема' : 'Темна тема'}
+            aria-label={isDark ? 'Увімкнути світлу тему' : 'Увімкнути темну тему'}
           >
-            {isDark ? '☀️' : '🌙'}
+            {isDark ? <Sun size={17} /> : <Moon size={17} />}
           </button>
 
           {user ? (
@@ -131,42 +296,35 @@ function Header({
               <Link
                 to="/favorites"
                 className={`nav-pill-btn ${isActivePath('/favorites') ? 'active' : ''}`}
+                title="Обране"
               >
-                Обране
+                <Heart size={16} />
+                <span className="nav-label">Обране</span>
               </Link>
-
-              {user.role === 'admin' && (
-                <Link
-                  to="/admin"
-                  className={`nav-pill-btn ${isActivePath('/admin') ? 'active' : ''}`}
-                >
-                  Admin
-                </Link>
-              )}
 
               {(user.role === 'merchant' || user.role === 'admin') && (
                 <Link
                   to="/merchant"
                   className={`nav-pill-btn ${isActivePath('/merchant') ? 'active' : ''}`}
+                  title="Кабінет закладу"
                 >
-                  Кабінет
+                  <Store size={16} />
+                  <span className="nav-label">Кабінет</span>
                 </Link>
               )}
 
-              <span className="nav-user-name">{user.full_name || user.email}</span>
+              {user.role === 'admin' && (
+                <Link
+                  to="/admin"
+                  className={`nav-pill-btn ${isActivePath('/admin') ? 'active' : ''}`}
+                  title="Адмін-панель"
+                >
+                  <Shield size={16} />
+                  <span className="nav-label">Адмінка</span>
+                </Link>
+              )}
 
-              <button
-                type="button"
-                className={`nav-pill-btn ${pressedBtn === 'logout' ? 'active' : ''}`}
-                onClick={() =>
-                  triggerClickFeedback('logout', () => {
-                    if (onLogout) onLogout();
-                    navigate('/');
-                  })
-                }
-              >
-                Вийти
-              </button>
+              <UserMenu user={user} onLogout={onLogout} />
             </>
           ) : (
             <>
@@ -176,10 +334,7 @@ function Header({
               >
                 Увійти
               </Link>
-              <Link
-                to="/register"
-                className={`nav-pill-btn ${isActivePath('/register') ? 'active' : ''}`}
-              >
+              <Link to="/register" className="header-cta-btn">
                 Реєстрація
               </Link>
             </>
@@ -240,7 +395,7 @@ function PromoCountdown({ endDate, onExpire }) {
         marginTop: '8px'
       }}
     >
-      <span>⏳</span>
+      <Clock size={13} />
       <span>
         {days > 0 ? `${days} дн. ` : ''}
         {pad(hours)}:{pad(minutes)}:{pad(seconds)}
@@ -252,7 +407,44 @@ function PromoCountdown({ endDate, onExpire }) {
 // ==========================================
 // 2. ГОЛОВНА СТОРІНКА (MAIN CATALOG)
 // ==========================================
-function MainPage({ user, token, activeRegion, searchQuery, showToast }) {
+const HOW_IT_WORKS_STEPS = [
+  { icon: MapPin, title: 'Оберіть місто', text: 'Покажемо акції закладів саме поруч із вами.' },
+  { icon: Heart, title: 'Зберігайте вигідне', text: 'Додавайте пропозиції в обране, щоб не загубити їх.' },
+  { icon: Gift, title: 'Забирайте знижку', text: 'Натисніть «Забрати» і скористайтеся акцією в закладі чи онлайн.' }
+];
+
+const DISCOUNT_CHIPS = [
+  { key: 'all', label: 'Усі пропозиції' },
+  { key: '30', label: 'Знижка від 30%' },
+  { key: '50', label: 'Хіти від 50%' },
+  { key: 'urgent', label: 'Останні 24 год' }
+];
+
+function PromoCardSkeleton() {
+  return (
+    <div className="card skeleton-card" aria-hidden="true">
+      <div className="skeleton sk-media" />
+      <div className="skeleton sk-line w80" />
+      <div className="skeleton sk-line w50" />
+      <div className="skeleton sk-line w40" />
+      <div className="skeleton sk-button" />
+    </div>
+  );
+}
+
+function PlaceCardSkeleton() {
+  return (
+    <div className="place-card skeleton-card" aria-hidden="true">
+      <div className="skeleton sk-logo" />
+      <div style={{ flex: 1 }}>
+        <div className="skeleton sk-line w60" />
+        <div className="skeleton sk-line w40" style={{ marginBottom: 0 }} />
+      </div>
+    </div>
+  );
+}
+
+function MainPage({ user, token, activeRegion, searchQuery, showToast, onClearSearch, onResetRegion }) {
   const [promotions, setPromotions] = useState([]);
   const [popularPlaces, setPopularPlaces] = useState([]);
   const [categories, setCategories] = useState([]);
@@ -262,6 +454,14 @@ function MainPage({ user, token, activeRegion, searchQuery, showToast }) {
   const [sortBy, setSortBy] = useState('newest');
   const [discountFilter, setDiscountFilter] = useState('all');
   const [sortMenuOpen, setSortMenuOpen] = useState(false);
+  const [loadingPromos, setLoadingPromos] = useState(true);
+  const [loadingPlaces, setLoadingPlaces] = useState(true);
+  const [catScroll, setCatScroll] = useState({ left: false, right: false });
+  const categoriesRef = useRef(null);
+  const location = useLocation();
+
+  const isMerchant = Boolean(user && (user.role === 'merchant' || user.role === 'admin'));
+  const businessLink = isMerchant ? '/merchant' : '/register';
 
   const sortOptions = [
     { key: 'newest', label: 'Найновіші' },
@@ -283,12 +483,20 @@ function MainPage({ user, token, activeRegion, searchQuery, showToast }) {
 
   // Мапа рейтингів закладів для сортування за рейтингом
   const placeRatingMap = popularPlaces.reduce((acc, pl) => {
-    acc[Number(pl.id)] = Number(pl.rating || 4.8);
+    acc[Number(pl.id)] = Number(pl.rating || 0);
     return acc;
   }, {});
 
+  const categoryNameById = categories.reduce((acc, c) => {
+    acc[Number(c.id)] = c.name;
+    return acc;
+  }, {});
+
+  const isNotExpired = (p) => !p.end_date || new Date(p.end_date).getTime() > Date.now();
+  const liveCount = promotions.filter(isNotExpired).length;
+
   const activePromotions = promotions
-    .filter((p) => !p.end_date || new Date(p.end_date).getTime() > Date.now())
+    .filter(isNotExpired)
     .filter((p) => {
       if (discountFilter === '30') return parseDiscountPercent(p.discount_value) >= 30;
       if (discountFilter === '50') return parseDiscountPercent(p.discount_value) >= 50;
@@ -309,16 +517,28 @@ function MainPage({ user, token, activeRegion, searchQuery, showToast }) {
         return timeA - timeB;
       }
       if (sortBy === 'rating') {
-        const rA = Number(a.place_rating || placeRatingMap[Number(a.place_id)] || 4.8);
-        const rB = Number(b.place_rating || placeRatingMap[Number(b.place_id)] || 4.8);
+        const rA = Number(a.place_rating || placeRatingMap[Number(a.place_id)] || 0);
+        const rB = Number(b.place_rating || placeRatingMap[Number(b.place_id)] || 0);
         return rB - rA;
       }
       return Number(b.id) - Number(a.id); // 'newest' — найновіші зверху
     });
 
+  // Заклади з активними акціями — першими
+  const sortedPlaces = [...popularPlaces].sort(
+    (a, b) => Number(b.active_promos_count || 0) - Number(a.active_promos_count || 0)
+  );
+
   useEffect(() => {
-    axios.get(`${API_URL}/categories`).then(res => setCategories(res.data)).catch(() => { });
-    axios.get(`${API_URL}/places/popular`).then(res => setPopularPlaces(res.data)).catch(() => { });
+    axios
+      .get(`${API_URL}/categories`)
+      .then((res) => setCategories(Array.isArray(res.data) ? res.data : []))
+      .catch(() => { });
+    axios
+      .get(`${API_URL}/places/popular`)
+      .then((res) => setPopularPlaces(Array.isArray(res.data) ? res.data : []))
+      .catch(() => { })
+      .finally(() => setLoadingPlaces(false));
   }, []);
 
   useEffect(() => {
@@ -330,6 +550,7 @@ function MainPage({ user, token, activeRegion, searchQuery, showToast }) {
     const queryString = params.toString();
     const url = queryString ? `${API_URL}/promotions?${queryString}` : `${API_URL}/promotions`;
 
+    setLoadingPromos(true);
     axios.get(url)
       .then(res => {
         const data = Array.isArray(res.data) ? res.data : [];
@@ -342,7 +563,8 @@ function MainPage({ user, token, activeRegion, searchQuery, showToast }) {
       .catch(err => {
         console.error('Помилка фільтрації акцій:', err);
         setPromotions([]);
-      });
+      })
+      .finally(() => setLoadingPromos(false));
   }, [selectedCategory, activeRegion, searchQuery]);
 
   useEffect(() => {
@@ -355,6 +577,62 @@ function MainPage({ user, token, activeRegion, searchQuery, showToast }) {
         .catch(err => console.error('Помилка завантаження обраного:', err));
     }
   }, [user, token]);
+
+  // Стрілки та затемнення країв стрічки категорій
+  const updateCategoryArrows = () => {
+    const el = categoriesRef.current;
+    if (!el) return;
+    setCatScroll({
+      left: el.scrollLeft > 4,
+      right: el.scrollLeft + el.clientWidth < el.scrollWidth - 4
+    });
+  };
+
+  useEffect(() => {
+    updateCategoryArrows();
+    window.addEventListener('resize', updateCategoryArrows);
+    return () => window.removeEventListener('resize', updateCategoryArrows);
+  }, [categories]);
+
+  const scrollCategories = (direction) => {
+    categoriesRef.current?.scrollBy({ left: direction * 320, behavior: 'smooth' });
+  };
+
+  // Прокрутка до якоря (#offers, #how-it-works, #for-business) з футера
+  useEffect(() => {
+    if (!location.hash) return;
+    const timer = setTimeout(() => {
+      document.getElementById(location.hash.slice(1))?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 60);
+    return () => clearTimeout(timer);
+  }, [location.hash]);
+
+  const scrollToOffers = () => {
+    document.getElementById('offers')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  const hasActiveFilters =
+    discountFilter !== 'all' || selectedCategory !== null || Boolean(searchQuery) || Boolean(activeRegion);
+
+  const resetAllFilters = () => {
+    setDiscountFilter('all');
+    setSortBy('newest');
+    setSelectedCategory(null);
+    if (onClearSearch) onClearSearch();
+    if (onResetRegion) onResetRegion();
+  };
+
+  const emptyTitle = searchQuery
+    ? `За запитом «${searchQuery}» нічого не знайдено`
+    : hasActiveFilters
+      ? 'Немає акцій за цими фільтрами'
+      : 'Поки що тут порожньо';
+
+  const emptyText = searchQuery
+    ? 'Спробуйте інше слово, назву закладу або змініть категорію.'
+    : hasActiveFilters
+      ? 'Спробуйте іншу категорію, місто чи розмір знижки — або скиньте всі фільтри.'
+      : 'Заклади ще не додали свіжих пропозицій. Зазирніть трохи пізніше або додайте першу акцію самі.';
 
   const toggleFavorite = (promoId) => {
     if (!user) {
@@ -381,371 +659,325 @@ function MainPage({ user, token, activeRegion, searchQuery, showToast }) {
       )
         .then(() => {
           setFavorites(prev => [...prev, numericId]);
-          showToast('Додано в обране! ❤️', 'success');
+          showToast('Додано в обране!', 'success');
         })
         .catch(err => showToast(err.response?.data?.error || 'Помилка додавання в обране', 'error'));
     }
   };
 
   return (
-    <div className="container" style={{ maxWidth: '1200px', margin: '0 auto', padding: '24px 16px' }}>
-      <div style={{ background: 'linear-gradient(135deg, #6366f1 0%, #4f46e5 100%)', borderRadius: '24px', padding: '40px', color: '#fff', marginBottom: '32px' }}>
-        <h2 style={{ fontSize: '32px', fontWeight: '800', marginBottom: '12px' }}>
-          Усі акції та знижки {activeRegion ? `у м. ${activeRegion.name}` : 'вашого міста'} в одному місці 🔥
-        </h2>
-        <p style={{ fontSize: '16px', opacity: 0.9 }}>
-          Заощаджуйте на каві, купонах, техніці та закладах.
-        </p>
-      </div>
-
-      <h3 style={{ fontSize: '20px', fontWeight: 'bold', marginBottom: '14px' }}>Категорії</h3>
-      <div
-        className="categories-scroll"
-        onWheel={(e) => {
-          if (e.deltaY !== 0) {
-            e.currentTarget.scrollLeft += e.deltaY;
-          }
-        }}
-      >
-        <button
-          onClick={() => setSelectedCategory(null)}
-          className="category-chip"
-          style={{
-            background: selectedCategory === null ? '#6366f1' : '#fff',
-            color: selectedCategory === null ? '#fff' : '#1e293b',
-            borderColor: selectedCategory === null ? '#6366f1' : '#e2e8f0',
-            boxShadow: selectedCategory === null ? '0 4px 12px rgba(99, 102, 241, 0.25)' : '0 1px 2px rgba(0,0,0,0.04)'
-          }}
-        >
-          ✨ Всі
-        </button>
-
-        {categories.map(cat => (
-          <button
-            key={cat.id}
-            onClick={() => setSelectedCategory(cat.id)}
-            className="category-chip"
-            style={{
-              background: selectedCategory === cat.id ? '#6366f1' : '#fff',
-              color: selectedCategory === cat.id ? '#fff' : '#1e293b',
-              borderColor: selectedCategory === cat.id ? '#6366f1' : '#e2e8f0',
-              boxShadow: selectedCategory === cat.id ? '0 4px 12px rgba(99, 102, 241, 0.25)' : '0 1px 2px rgba(0,0,0,0.04)'
-            }}
-          >
-            <span>{cat.icon || '🏷️'}</span> {cat.name}
-          </button>
-        ))}
-      </div>
-
-      <h3 style={{ fontSize: '20px', fontWeight: 'bold', marginBottom: '16px' }}>Популярні заклади</h3>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: '16px', marginBottom: '40px' }}>
-        {popularPlaces.map(place => (
-          <div
-            key={place.id}
-            onClick={() => navigate(`/place/${place.id}`)}
-            style={{ background: '#fff', padding: '16px', borderRadius: '16px', display: 'flex', alignItems: 'center', gap: '14px', cursor: 'pointer', boxShadow: '0 1px 3px rgba(0,0,0,0.05)' }}
-          >
-            <div style={{ width: '48px', height: '48px', borderRadius: '12px', background: '#f1f5f9', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '24px', overflow: 'hidden' }}>
-              {place.logo_url && (place.logo_url.startsWith('http') || place.logo_url.startsWith('/uploads')) ? (
-                <img
-                  src={place.logo_url.startsWith('/uploads') ? `http://localhost:5000${place.logo_url}` : place.logo_url}
-                  alt={place.name}
-                  style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                />
-              ) : (
-                <span>{place.logo_url || '🥐'}</span>
-              )}
-            </div>
-            <div>
-              <div style={{ fontWeight: 'bold', fontSize: '15px' }}>{place.name}</div>
-              <div style={{ fontSize: '13px', color: '#64748b' }}>⭐ {place.rating || '4.8'} • {place.active_promos_count || 0} акцій</div>
-            </div>
+    <div className="container home-page">
+      {/* ===== HERO ===== */}
+      <section className="hero-banner">
+        <div className="hero-content">
+          <span className="hero-eyebrow">
+            <MapPin size={14} />
+            {activeRegion ? activeRegion.name : 'Уся Україна'}
+          </span>
+          <h1 className="hero-title">
+            {activeRegion ? (
+              <>Акції та знижки у місті <span className="hero-accent">{activeRegion.name}</span></>
+            ) : (
+              <>Усі акції та знижки <span className="hero-accent">в одному місці</span></>
+            )}
+          </h1>
+          <p className="hero-subtitle">
+            Кава, супермаркети, техніка та одяг — актуальні пропозиції від перевірених закладів.
+          </p>
+          <div className="hero-actions">
+            <button type="button" className="hero-btn hero-btn-light" onClick={scrollToOffers}>
+              Дивитися акції <ArrowRight size={16} />
+            </button>
+            <button type="button" className="hero-btn hero-btn-ghost" onClick={() => navigate(businessLink)}>
+              <Store size={16} /> {isMerchant ? 'Мій кабінет' : 'Додати свій заклад'}
+            </button>
           </div>
-        ))}
+        </div>
+
+        <div className="hero-stats">
+          <div className="hero-stat">
+            <strong>{loadingPromos ? '—' : liveCount}</strong>
+            <span>{pluralUk(liveCount, ['активна акція', 'активні акції', 'активних акцій'])}</span>
+          </div>
+          <div className="hero-stat">
+            <strong>{loadingPlaces ? '—' : popularPlaces.length}</strong>
+            <span>{pluralUk(popularPlaces.length, ['заклад', 'заклади', 'закладів'])}</span>
+          </div>
+          <div className="hero-stat">
+            <strong>{categories.length || '—'}</strong>
+            <span>{pluralUk(categories.length, ['категорія', 'категорії', 'категорій'])}</span>
+          </div>
+        </div>
+      </section>
+
+      {/* ===== КАТЕГОРІЇ ===== */}
+      <div className="section-head">
+        <h3 className="section-title">Категорії</h3>
+        {(catScroll.left || catScroll.right) && (
+          <div className="scroll-arrows">
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={() => scrollCategories(-1)}
+              disabled={!catScroll.left}
+              aria-label="Прокрутити категорії ліворуч"
+            >
+              <ChevronLeft size={18} />
+            </button>
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={() => scrollCategories(1)}
+              disabled={!catScroll.right}
+              aria-label="Прокрутити категорії праворуч"
+            >
+              <ChevronRight size={18} />
+            </button>
+          </div>
+        )}
       </div>
 
-      {/* Заголовок секції */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '14px' }}>
-        <h3 style={{ fontSize: '20px', fontWeight: '800', margin: 0 }}>
-          {searchQuery ? `Результати пошуку для "${searchQuery}"` : 'Гарячі пропозиції'}
-        </h3>
-        <span
-          style={{
-            backgroundColor: 'rgba(99, 102, 241, 0.14)',
-            color: '#818cf8',
-            fontSize: '12px',
-            fontWeight: '700',
-            padding: '3px 10px',
-            borderRadius: '999px'
+      <div className={`categories-wrap ${catScroll.left ? 'fade-left' : ''} ${catScroll.right ? 'fade-right' : ''}`}>
+        <div
+          className="categories-scroll"
+          ref={categoriesRef}
+          onScroll={updateCategoryArrows}
+          onWheel={(e) => {
+            if (e.deltaY !== 0) {
+              e.currentTarget.scrollLeft += e.deltaY;
+            }
           }}
         >
-          {activePromotions.length}
-        </span>
+          <button
+            type="button"
+            onClick={() => setSelectedCategory(null)}
+            className={`category-chip ${selectedCategory === null ? 'active' : ''}`}
+          >
+            <Sparkles size={16} /> Всі
+          </button>
+
+          {categories.map((cat) => (
+            <button
+              type="button"
+              key={cat.id}
+              onClick={() => setSelectedCategory(cat.id)}
+              className={`category-chip ${selectedCategory === cat.id ? 'active' : ''}`}
+            >
+              <CategoryIcon name={cat.name} /> {cat.name}
+            </button>
+          ))}
+        </div>
       </div>
 
-      {/* Один рівний рядок: чип-фільтри зліва + компактне сортування справа */}
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: '12px',
-          flexWrap: 'wrap',
-          marginBottom: '20px'
-        }}
-      >
-        {/* Ліва частина: пігулки фільтрів */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-          {[
-            { key: 'all', label: 'Усі пропозиції' },
-            { key: '30', label: 'Знижка від 30%' },
-            { key: '50', label: 'Хіти від 50%' },
-            { key: 'urgent', label: 'Останні 24 год' }
-          ].map((chip) => {
-            const isActive = discountFilter === chip.key;
+      {/* ===== ПОПУЛЯРНІ ЗАКЛАДИ ===== */}
+      <div className="section-head">
+        <h3 className="section-title">Популярні заклади</h3>
+      </div>
+      <div className="places-grid home-places">
+        {loadingPlaces
+          ? [1, 2, 3, 4].map((i) => <PlaceCardSkeleton key={i} />)
+          : sortedPlaces.map((place) => {
+            const promosCount = Number(place.active_promos_count || 0);
+            const hasRating =
+              place.reviews_count !== undefined
+                ? Number(place.reviews_count) > 0
+                : Number(place.rating) > 0;
+            const categoryName = place.category_name || categoryNameById[Number(place.category_id)];
+
             return (
               <button
-                key={chip.key}
                 type="button"
-                onClick={() => setDiscountFilter(chip.key)}
-                style={{
-                  height: '34px',
-                  padding: '0 14px',
-                  borderRadius: '999px',
-                  fontSize: '13px',
-                  fontWeight: '600',
-                  cursor: 'pointer',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  border: isActive
-                    ? '1px solid #6366f1'
-                    : '1px solid var(--border-color, rgba(148, 163, 184, 0.2))',
-                  backgroundColor: isActive ? '#6366f1' : 'var(--bg-surface, #1e293b)',
-                  color: isActive ? '#ffffff' : 'var(--text-secondary, #cbd5e1)',
-                  boxShadow: isActive ? '0 4px 12px rgba(99, 102, 241, 0.25)' : 'none',
-                  transition: 'all 0.18s ease'
-                }}
+                key={place.id}
+                className="place-card"
+                onClick={() => navigate(`/place/${place.id}`)}
               >
-                {chip.label}
+                <div className="place-logo">
+                  {isImageUrl(place.logo_url) ? (
+                    <img src={resolveImageUrl(place.logo_url)} alt={place.name} />
+                  ) : (
+                    <span>{place.logo_url || '🏬'}</span>
+                  )}
+                </div>
+
+                <div className="place-info">
+                  <div className="place-name">{place.name}</div>
+                  <div className="place-meta">
+                    {hasRating ? (
+                      <span className="place-rating">
+                        <Star size={13} fill="currentColor" /> {Number(place.rating).toFixed(1)}
+                      </span>
+                    ) : (
+                      <span className="place-new">Новий</span>
+                    )}
+                    <span className="place-dot">•</span>
+                    {promosCount > 0 ? (
+                      <span>
+                        {promosCount} {pluralUk(promosCount, ['акція', 'акції', 'акцій'])}
+                      </span>
+                    ) : (
+                      <span className="place-muted">Немає акцій</span>
+                    )}
+                  </div>
+                  {categoryName && <div className="place-category">{categoryName}</div>}
+                </div>
+
+                <ChevronRight size={18} className="place-arrow" />
               </button>
             );
           })}
 
+        {!loadingPlaces && (
+          <button type="button" className="place-card place-card-cta" onClick={() => navigate(businessLink)}>
+            <div className="place-logo place-logo-cta">
+              <Plus size={22} />
+            </div>
+            <div className="place-info">
+              <div className="place-name">{isMerchant ? 'Додати заклад' : 'Ваш заклад тут'}</div>
+              <div className="place-meta">
+                <span className="place-muted">Розміщення акцій безкоштовне</span>
+              </div>
+            </div>
+          </button>
+        )}
+      </div>
+
+      {/* ===== ГАРЯЧІ ПРОПОЗИЦІЇ ===== */}
+      <div className="section-head" id="offers">
+        <h3 className="section-title">
+          <Flame size={20} className="section-title-icon" />
+          {searchQuery ? `Результати пошуку «${searchQuery}»` : 'Гарячі пропозиції'}
+          {!loadingPromos && activePromotions.length > 0 && (
+            <span className="count-badge">{activePromotions.length}</span>
+          )}
+        </h3>
+      </div>
+
+      {/* Один рівний рядок: чип-фільтри зліва + компактне сортування справа */}
+      <div className="offers-toolbar">
+        <div className="filter-chips">
+          {DISCOUNT_CHIPS.map((chip) => (
+            <button
+              key={chip.key}
+              type="button"
+              onClick={() => setDiscountFilter(chip.key)}
+              className={`filter-chip ${discountFilter === chip.key ? 'active' : ''}`}
+            >
+              {chip.label}
+            </button>
+          ))}
+
           {(discountFilter !== 'all' || sortBy !== 'newest' || selectedCategory !== null) && (
             <button
               type="button"
+              className="filter-chip filter-chip-reset"
               onClick={() => {
                 setDiscountFilter('all');
                 setSortBy('newest');
                 setSelectedCategory(null);
               }}
-              style={{
-                height: '34px',
-                padding: '0 12px',
-                borderRadius: '999px',
-                fontSize: '12px',
-                fontWeight: '600',
-                cursor: 'pointer',
-                border: 'none',
-                backgroundColor: 'rgba(239, 68, 68, 0.12)',
-                color: '#ef4444'
-              }}
             >
-              ✕ Скинути
+              <X size={13} /> Скинути
             </button>
           )}
         </div>
 
-        {/* Права частина: компактна кнопка сортування + стильний кастомний випадаючий список */}
-        <div style={{ position: 'relative' }}>
+        <div className="sort-wrap">
           <button
             type="button"
+            className={`sort-btn ${sortMenuOpen ? 'open' : ''}`}
             onClick={() => setSortMenuOpen((prev) => !prev)}
-            style={{
-              height: '34px',
-              padding: '0 14px',
-              borderRadius: '999px',
-              border: sortMenuOpen
-                ? '1px solid #6366f1'
-                : '1px solid var(--border-color, rgba(148, 163, 184, 0.2))',
-              backgroundColor: 'var(--bg-surface, #1e293b)',
-              color: 'var(--text-primary, #f8fafc)',
-              fontSize: '13px',
-              fontWeight: '600',
-              cursor: 'pointer',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '7px',
-              boxShadow: '0 2px 8px rgba(0, 0, 0, 0.08)',
-              transition: 'all 0.18s ease'
-            }}
+            aria-haspopup="listbox"
+            aria-expanded={sortMenuOpen}
           >
-            <span style={{ color: 'var(--text-muted, #94a3b8)', fontWeight: '500' }}>
-              Сортування:
-            </span>
-            <span>{currentSort.icon}</span>
+            <span className="sort-btn-label">Сортування:</span>
             <span>{currentSort.label}</span>
-            <span
-              style={{
-                fontSize: '10px',
-                color: 'var(--text-muted, #94a3b8)',
-                transform: sortMenuOpen ? 'rotate(180deg)' : 'rotate(0deg)',
-                transition: 'transform 0.18s ease',
-                marginLeft: '2px'
-              }}
-            >
-              ▼
-            </span>
+            <ChevronDown size={14} className={`chevron ${sortMenuOpen ? 'rotated' : ''}`} />
           </button>
 
           {sortMenuOpen && (
             <>
-              {/* Прозора підкладка для закриття меню при кліку поза ним */}
-              <div
-                onClick={() => setSortMenuOpen(false)}
-                style={{
-                  position: 'fixed',
-                  inset: 0,
-                  zIndex: 40
-                }}
-              />
-
-              {/* Кастомне випадаюче меню */}
-              <div
-                style={{
-                  position: 'absolute',
-                  top: 'calc(100% + 8px)',
-                  right: 0,
-                  minWidth: '220px',
-                  backgroundColor: 'var(--bg-surface, #1e293b)',
-                  border: '1px solid var(--border-color, rgba(148, 163, 184, 0.2))',
-                  borderRadius: '16px',
-                  padding: '6px',
-                  boxShadow: '0 16px 32px -8px rgba(0, 0, 0, 0.35)',
-                  zIndex: 50,
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '2px'
-                }}
-              >
-                {sortOptions.map((opt) => {
-                  const isSelected = sortBy === opt.key;
-                  return (
-                    <button
-                      key={opt.key}
-                      type="button"
-                      onClick={() => {
-                        setSortBy(opt.key);
-                        setSortMenuOpen(false);
-                      }}
-                      style={{
-                        width: '100%',
-                        padding: '9px 12px',
-                        borderRadius: '10px',
-                        border: 'none',
-                        backgroundColor: isSelected
-                          ? 'rgba(99, 102, 241, 0.16)'
-                          : 'transparent',
-                        color: isSelected
-                          ? '#818cf8'
-                          : 'var(--text-primary, #e2e8f0)',
-                        fontSize: '13px',
-                        fontWeight: isSelected ? '700' : '500',
-                        cursor: 'pointer',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        gap: '10px',
-                        textAlign: 'left',
-                        transition: 'background-color 0.15s ease'
-                      }}
-                    >
-                      <span style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <span>{opt.icon}</span>
-                        <span>{opt.label}</span>
-                      </span>
-                      {isSelected && <span style={{ fontSize: '12px' }}>✓</span>}
-                    </button>
-                  );
-                })}
+              <div className="dropdown-backdrop" onClick={() => setSortMenuOpen(false)} />
+              <div className="sort-menu" role="listbox">
+                {sortOptions.map((opt) => (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    role="option"
+                    aria-selected={sortBy === opt.key}
+                    className={`sort-option ${sortBy === opt.key ? 'selected' : ''}`}
+                    onClick={() => {
+                      setSortBy(opt.key);
+                      setSortMenuOpen(false);
+                    }}
+                  >
+                    <span>{opt.label}</span>
+                    {sortBy === opt.key && <Check size={14} />}
+                  </button>
+                ))}
               </div>
             </>
           )}
         </div>
       </div>
-      {activePromotions.length === 0 ? (
-        <div style={{ background: '#fff', padding: '32px', borderRadius: '20px', textAlign: 'center', border: '1px solid #f1f5f9' }}>
-          <p style={{ color: '#64748b', fontSize: '15px', marginBottom: '12px' }}>
-            У цій категорії або за вашим запитом акцій поки не знайдено.
-          </p>
-          {selectedCategory !== null && (
-            <button
-              onClick={() => setSelectedCategory(null)}
-              style={{ background: '#6366f1', color: '#fff', border: 'none', padding: '10px 20px', borderRadius: '12px', fontWeight: 'bold', cursor: 'pointer', fontSize: '13px' }}
-            >
-              ✨ Показати всі акції
+
+      {loadingPromos ? (
+        <div className="promotions-grid">
+          {[1, 2, 3, 4, 5, 6].map((i) => <PromoCardSkeleton key={i} />)}
+        </div>
+      ) : activePromotions.length === 0 ? (
+        <div className="empty-state">
+          <div className="empty-icon">
+            {searchQuery || hasActiveFilters ? <SearchX size={30} /> : <TicketPercent size={30} />}
+          </div>
+          <h4 className="empty-title">{emptyTitle}</h4>
+          <p className="empty-text">{emptyText}</p>
+          <div className="empty-actions">
+            {hasActiveFilters && (
+              <button type="button" className="btn btn-primary" onClick={resetAllFilters}>
+                <RotateCcw size={15} /> Скинути фільтри
+              </button>
+            )}
+            <button type="button" className="btn btn-secondary" onClick={() => navigate(businessLink)}>
+              <Store size={15} /> {isMerchant ? 'Додати акцію' : 'Я представник бізнесу'}
             </button>
-          )}
+          </div>
         </div>
       ) : (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: '24px', marginTop: '16px' }}>
+        <div className="promotions-grid">
           {activePromotions.map(promo => {
             const isFav = favorites.includes(Number(promo.id));
 
             return (
-              <div key={promo.id} className="card" style={{ background: '#fff', borderRadius: '20px', padding: '20px', position: 'relative' }}>
+              <div key={promo.id} className="card promo-card">
                 <button
                   type="button"
+                  className={`fav-btn ${isFav ? 'active' : ''}`}
                   onClick={(e) => {
                     e.stopPropagation();
                     toggleFavorite(promo.id);
                   }}
-                  style={{
-                    position: 'absolute',
-                    top: '16px',
-                    right: '16px',
-                    background: isFav ? '#fef2f2' : '#ffffff',
-                    border: isFav ? '1px solid #ef4444' : '1px solid #e2e8f0',
-                    borderRadius: '50%',
-                    width: '38px',
-                    height: '38px',
-                    cursor: 'pointer',
-                    fontSize: '18px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    zIndex: 10,
-                    boxShadow: '0 2px 6px rgba(0,0,0,0.08)'
-                  }}
-                  title={isFav ? "Видалити з обраного" : "Зберегти в обране"}
+                  title={isFav ? 'Видалити з обраного' : 'Зберегти в обране'}
+                  aria-label={isFav ? 'Видалити з обраного' : 'Зберегти в обране'}
                 >
-                  {isFav ? '❤️' : '🤍'}
+                  <Heart size={18} fill={isFav ? 'currentColor' : 'none'} />
                 </button>
 
                 <div>
-                  <div style={{ height: '110px', background: '#f8fafc', borderRadius: '14px', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '42px', marginBottom: '14px', position: 'relative', overflow: 'hidden' }}>
-                    {promo.image_url && (promo.image_url.startsWith('http') || promo.image_url.startsWith('/uploads')) ? (
-                      <img
-                        src={promo.image_url.startsWith('/uploads') ? `http://localhost:5000${promo.image_url}` : promo.image_url}
-                        alt={promo.title}
-                        style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                      />
+                  <div className="promo-media">
+                    {isImageUrl(promo.image_url) ? (
+                      <img src={resolveImageUrl(promo.image_url)} alt={promo.title} />
                     ) : (
-                      <span>{promo.image_url || '☕🥐'}</span>
+                      <span className="promo-media-emoji">{promo.image_url || '🎁'}</span>
                     )}
-                    <span style={{ position: 'absolute', bottom: '8px', right: '8px', background: '#ef4444', color: '#fff', padding: '4px 10px', borderRadius: '8px', fontSize: '13px', fontWeight: '800' }}>
-                      {promo.discount_value || 'Знижка'}
-                    </span>
+                    <span className="discount-badge">{promo.discount_value || 'Знижка'}</span>
                   </div>
 
-                  <h4 style={{ fontSize: '16px', fontWeight: '700', margin: '0 0 6px 0', lineHeight: '1.3' }}>
-                    {promo.title || 'Акційна пропозиція'}
-                  </h4>
-                  <p style={{ fontSize: '13px', color: '#64748b', margin: '0 0 4px 0', fontWeight: '500' }}>
-                    🏬 {promo.place_name || 'Заклад'}
+                  <h4 className="promo-title">{promo.title || 'Акційна пропозиція'}</h4>
+                  <p className="promo-place">
+                    <Store size={14} /> {promo.place_name || 'Заклад'}
                   </p>
-                  <p style={{ fontSize: '12px', color: '#94a3b8', margin: '0 0 8px 0' }}>
-                    📍 {promo.address || promo.region_name || 'Адреса закладу'}
+                  <p className="promo-address">
+                    <MapPin size={13} /> {promo.address || promo.region_name || 'Адреса закладу'}
                   </p>
 
                   {/* Таймер зворотного відліку */}
@@ -759,8 +991,10 @@ function MainPage({ user, token, activeRegion, searchQuery, showToast }) {
                   </div>
                 </div>
 
-                <div style={{ display: 'flex', gap: '8px' }}>
+                <div className="promo-actions">
                   <button
+                    type="button"
+                    className="btn btn-primary promo-take-btn"
                     onClick={() => {
                       if (promo.link_url && promo.link_url.trim()) {
                         const targetUrl = promo.link_url.startsWith('http')
@@ -771,23 +1005,63 @@ function MainPage({ user, token, activeRegion, searchQuery, showToast }) {
                         navigate(`/place/${promo.place_id}`);
                       }
                     }}
-                    style={{ flex: 1, background: '#6366f1', color: '#fff', border: 'none', padding: '10px', borderRadius: '12px', fontWeight: 'bold', cursor: 'pointer', fontSize: '13px' }}
                   >
-                    🎁 Забрати
+                    <Gift size={16} /> Забрати
                   </button>
 
                   <button
+                    type="button"
+                    className="btn btn-secondary btn-icon"
                     onClick={() => navigate(`/place/${promo.place_id}`)}
-                    style={{ background: '#f1f5f9', color: '#334155', border: 'none', padding: '10px 14px', borderRadius: '12px', fontWeight: 'bold', cursor: 'pointer', fontSize: '13px' }}
                     title="Перейти до закладу"
+                    aria-label="Перейти до закладу"
                   >
-                    🏬
+                    <Store size={17} />
                   </button>
                 </div>
               </div>
             );
           })}
         </div>
+      )}
+
+      {/* ===== ЯК ЦЕ ПРАЦЮЄ + ДЛЯ БІЗНЕСУ ===== */}
+      {!searchQuery && (
+        <>
+          <section className="how-section" id="how-it-works">
+            <div className="section-head">
+              <h3 className="section-title">Як це працює</h3>
+            </div>
+            <div className="how-grid">
+              {HOW_IT_WORKS_STEPS.map((step, i) => {
+                const StepIcon = step.icon;
+                return (
+                  <div key={step.title} className="how-card">
+                    <span className="how-step">{i + 1}</span>
+                    <div className="how-icon">
+                      <StepIcon size={22} />
+                    </div>
+                    <h4>{step.title}</h4>
+                    <p>{step.text}</p>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+
+          <section className="biz-banner" id="for-business">
+            <div className="biz-banner-icon">
+              <Building2 size={28} />
+            </div>
+            <div className="biz-banner-text">
+              <h3>Маєте заклад або магазин?</h3>
+              <p>Розміщуйте акції безкоштовно, керуйте ними в кабінеті та отримуйте нових клієнтів.</p>
+            </div>
+            <button type="button" className="hero-btn hero-btn-light" onClick={() => navigate(businessLink)}>
+              {isMerchant ? 'Перейти в кабінет' : 'Зареєструвати заклад'} <ArrowRight size={16} />
+            </button>
+          </section>
+        </>
       )}
 
       {/* */}
@@ -1029,12 +1303,14 @@ function PlacePage({ token, user, showToast }) {
               fontSize: '13px'
             }}
           >
-            ⭐ {Number(place.rating || 4.8).toFixed(1)} ({reviews.length} відгуків)
+            {reviews.length > 0 && place.rating !== null && place.rating !== undefined
+              ? `⭐ ${Number(place.rating).toFixed(1)} (${reviews.length} ${pluralUk(reviews.length, ['відгук', 'відгуки', 'відгуків'])})`
+              : '✨ Новий заклад — ще немає відгуків'}
           </span>
 
-          {(place.city || place.address) && (
+          {(place.city || place.region_name || place.address) && (
             <span style={{ fontSize: '14px', color: 'var(--text-secondary)', fontWeight: '500' }}>
-              📍 {[place.city, place.address].filter(Boolean).join(', ')}
+              📍 {[place.city || place.region_name, place.address].filter(Boolean).join(', ')}
             </span>
           )}
 
@@ -1376,14 +1652,9 @@ function AuthPage({ initialMode = 'login', onLogin, setUser }) {
       setError('');
       setLoading(true);
       try {
-        const googleUserRes = await axios.get('https://www.googleapis.com/oauth2/v3/userinfo', {
-          headers: { Authorization: `Bearer ${tokenResponse.access_token}` }
-        });
-        const { email, name } = googleUserRes.data;
-
+        // Передаємо лише токен Google — сервер сам перевіряє його і бере email у Google
         const res = await axios.post('http://localhost:5000/api/auth/google', {
-          email,
-          full_name: name,
+          access_token: tokenResponse.access_token,
           role: isLogin ? 'user' : role
         });
 
@@ -1693,7 +1964,7 @@ function MerchantCabinet({ user: propUser, regions: propRegions, categories: pro
       setLoading(true);
       const [placesRes, promosRes, regionsRes, categoriesRes] = await Promise.all([
         axios.get('http://localhost:5000/api/places/my', authHeaders),
-        axios.get('http://localhost:5000/api/promotions'),
+        axios.get('http://localhost:5000/api/promotions/my', authHeaders),
         axios.get('http://localhost:5000/api/regions'),
         axios.get('http://localhost:5000/api/categories')
       ]);
@@ -1760,7 +2031,7 @@ function MerchantCabinet({ user: propUser, regions: propRegions, categories: pro
   const handleCreatePlace = async (e) => {
     e.preventDefault();
     try {
-      await axios.post(
+      const res = await axios.post(
         'http://localhost:5000/api/places',
         {
           ...placeForm,
@@ -1769,6 +2040,7 @@ function MerchantCabinet({ user: propUser, regions: propRegions, categories: pro
         },
         authHeaders
       );
+      if (res.data?.message) alert(res.data.message);
       setPlaceForm({
         name: '',
         address: '',
@@ -1828,7 +2100,7 @@ function MerchantCabinet({ user: propUser, regions: propRegions, categories: pro
       return;
     }
     try {
-      await axios.post(
+      const res = await axios.post(
         'http://localhost:5000/api/promotions',
         {
           ...promoForm,
@@ -1837,6 +2109,7 @@ function MerchantCabinet({ user: propUser, regions: propRegions, categories: pro
         },
         authHeaders
       );
+      if (res.data?.message) alert(res.data.message);
       setPromoForm({
         place_id: myPlaces[0]?.id || '',
         title: '',
@@ -2380,7 +2653,7 @@ function MerchantCabinet({ user: propUser, regions: propRegions, categories: pro
                             <div>
                               <div style={{ fontWeight: '700', fontSize: '16px' }}>{pl.name}</div>
                               <div style={{ fontSize: '13px', color: 'var(--text-muted)' }}>
-                                📍 {pl.address} • ⭐ {Number(pl.rating || 4.5).toFixed(1)}
+                                📍 {pl.address} • {pl.rating !== null && pl.rating !== undefined ? `⭐ ${Number(pl.rating).toFixed(1)}` : 'Новий'}
                                 {pl.working_hours ? ` • 🕒 ${pl.working_hours}` : ''}
                               </div>
                             </div>
@@ -2991,7 +3264,7 @@ function AdminPanel({ user: propUser }) {
         axios.get('http://localhost:5000/api/admin/stats', authHeaders),
         axios.get('http://localhost:5000/api/admin/users', authHeaders),
         axios.get('http://localhost:5000/api/admin/places/pending', authHeaders),
-        axios.get('http://localhost:5000/api/promotions')
+        axios.get('http://localhost:5000/api/admin/promotions', authHeaders)
       ]);
 
       setStats(statsRes.data || {});
@@ -3501,34 +3774,40 @@ function AdminPanel({ user: propUser }) {
 // ==========================================
 function Footer() {
   return (
-    <footer style={{
-      width: '100%',
-      marginTop: 'auto',
-      background: '#fff',
-      borderTop: '1px solid #e2e8f0',
-      padding: '28px 32px',
-      color: '#64748b',
-      fontSize: '14px',
-      boxSizing: 'border-box'
-    }}>
-      <div style={{
-        maxWidth: '1200px',
-        margin: '0 auto',
-        display: 'flex',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        flexWrap: 'wrap',
-        gap: '16px'
-      }}>
-        <Link to="/" style={{ textDecoration: 'none', display: 'flex', alignItems: 'center' }}>
-          <PromoLogo size={34} fontSize="22px" />
-        </Link>
-        <div>© 2026 PromoHUB. Усі права захищено. Платформа локальних знижок та акцій.</div>
-        <div style={{ display: 'flex', gap: '20px' }}>
-          <Link to="/" style={{ color: '#64748b', textDecoration: 'none' }}>Про нас</Link>
-          <Link to="/merchant" style={{ color: '#64748b', textDecoration: 'none' }}>Для бізнесу</Link>
-          <a href="mailto:support@promohub.com" style={{ color: '#64748b', textDecoration: 'none' }}>Підтримка</a>
+    <footer className="site-footer">
+      <div className="footer-inner">
+        <div className="footer-brand">
+          <Link to="/" className="footer-logo" aria-label="PromoHUB — на головну">
+            <PromoLogo size={32} withText />
+          </Link>
+          <p>Платформа локальних знижок та акцій. Знаходьте вигідні пропозиції закладів свого міста.</p>
         </div>
+
+        <div className="footer-col">
+          <h4>Користувачам</h4>
+          <Link to="/#offers">Усі акції</Link>
+          <Link to="/#how-it-works">Як це працює</Link>
+          <Link to="/favorites">Обране</Link>
+        </div>
+
+        <div className="footer-col">
+          <h4>Бізнесу</h4>
+          <Link to="/#for-business">Розміщення акцій</Link>
+          <Link to="/register">Зареєструвати заклад</Link>
+          <Link to="/merchant">Кабінет закладу</Link>
+        </div>
+
+        <div className="footer-col">
+          <h4>Підтримка</h4>
+          <a href="mailto:support@promohub.com">
+            <Mail size={14} /> support@promohub.com
+          </a>
+        </div>
+      </div>
+
+      <div className="footer-bottom">
+        <span>© {new Date().getFullYear()} PromoHUB. Усі права захищено.</span>
+        <span>Зроблено в Україні 🇺🇦</span>
       </div>
     </footer>
   );
@@ -3601,7 +3880,16 @@ export default function App() {
 
     if (!finalName || !finalName.trim()) return;
 
-    axios.post(`${API_URL}/regions`, { name: finalName.trim() })
+    if (!token) {
+      showToast('Увійдіть в акаунт, щоб додати нове місто', 'error');
+      return;
+    }
+
+    axios.post(
+      `${API_URL}/regions`,
+      { name: finalName.trim() },
+      { headers: { Authorization: `Bearer ${token}` } }
+    )
       .then(res => {
         showToast(`Місто "${res.data.name}" успішно додано!`, 'success');
         setActiveRegion(res.data);
@@ -3633,7 +3921,20 @@ export default function App() {
 
         <main style={{ flex: 1 }}>
           <Routes>
-            <Route path="/" element={<MainPage user={currentUser} token={token} activeRegion={activeRegion} searchQuery={searchQuery} showToast={showToast} />} />
+            <Route
+              path="/"
+              element={
+                <MainPage
+                  user={currentUser}
+                  token={token}
+                  activeRegion={activeRegion}
+                  searchQuery={searchQuery}
+                  showToast={showToast}
+                  onClearSearch={() => setSearchQuery('')}
+                  onResetRegion={() => setActiveRegion(null)}
+                />
+              }
+            />
             <Route path="/place/:id" element={<PlacePage token={token} user={currentUser} showToast={showToast} />} />
             <Route path="/login" element={<AuthPage initialMode="login" onLogin={setCurrentUser} />} />
             <Route path="/register" element={<AuthPage initialMode="register" onLogin={setCurrentUser} />} />
@@ -3736,7 +4037,7 @@ export default function App() {
           alignItems: 'center',
           gap: '10px'
         }}>
-          <span>{toast.type === 'error' ? '❌' : '✅'}</span>
+          {toast.type === 'error' ? <CircleAlert size={18} /> : <CircleCheck size={18} />}
           {toast.message}
         </div>
       )}
