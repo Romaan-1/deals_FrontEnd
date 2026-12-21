@@ -2,12 +2,13 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Shield, LayoutDashboard, Hourglass, Users, TicketPercent, Store, RefreshCw, Check, ExternalLink, Trash2, Search,
-  MapPin, Clock, Phone, Mail, CheckCircle2, CalendarClock, UserCog, X, Eye, EyeOff, Ban
+  MapPin, Clock, Phone, Mail, CheckCircle2, CalendarClock, UserCog, X, Eye, EyeOff, Ban, Star
 } from 'lucide-react';
+import ConfirmModal from '../components/ConfirmModal';
 import ReasonModal from '../components/ReasonModal';
 import api, { errorMessage } from '../api/client';
 import { discountTone } from '../utils/discount';
-import { isImageUrl, resolveImageUrl, formatDate } from '../utils/format';
+import { isImageUrl, resolveImageUrl, formatDate, pluralUk } from '../utils/format';
 import { Alert, Badge, EmptyState, PageHeader, Spinner, Tabs } from '../components/ui';
 
 const ROLE_LABELS = { user: 'Користувач', merchant: 'Бізнес', admin: 'Адміністратор' };
@@ -15,6 +16,12 @@ const ROLE_TONES = { user: 'muted', merchant: 'success', admin: 'warning' };
 
 const REJECT_PRESETS = ['Вкажіть реальну адресу', 'Додайте робочий телефон', 'Невідповідна категорія', 'Схоже на дублікат'];
 const HIDE_PRESETS = ['Неправдива знижка', 'Порушує правила платформи', 'Скарги користувачів'];
+
+const PLACE_STATUS = {
+  verified: { label: 'Опубліковано', tone: 'success', icon: CheckCircle2 },
+  pending: { label: 'На перевірці', tone: 'warning', icon: Hourglass },
+  rejected: { label: 'Відхилено', tone: 'danger', icon: Ban }
+};
 
 const initialsOf = (name = '') =>
   name.split(/\s+/).filter(Boolean).map((w) => w[0]).slice(0, 2).join('').toUpperCase() || '?';
@@ -47,7 +54,8 @@ function AdminPanel({ user, showToast }) {
   const [users, setUsers] = useState([]);
   const [pending, setPending] = useState([]);
   const [rejected, setRejected] = useState([]);
-  const [dialog, setDialog] = useState(null); // { kind: 'reject' | 'hide', target }
+  const [places, setPlaces] = useState([]);
+  const [dialog, setDialog] = useState(null); // { kind: 'reject' | 'hide' | 'delete-place' | 'delete-promo', target }
   const [promos, setPromos] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -57,6 +65,8 @@ function AdminPanel({ user, showToast }) {
   const [roleFilter, setRoleFilter] = useState('all');
   const [promoQuery, setPromoQuery] = useState('');
   const [promoFilter, setPromoFilter] = useState('all');
+  const [placeQuery, setPlaceQuery] = useState('');
+  const [placeFilter, setPlaceFilter] = useState('all');
 
   // Кожен блок вантажиться окремо: якщо впаде один запит, інші дані все одно покажуться
   const load = useCallback(async () => {
@@ -66,6 +76,7 @@ function AdminPanel({ user, showToast }) {
       ['користувачів', '/admin/users', setUsers],
       ['заклади на модерації', '/admin/places/pending', setPending],
       ['відхилені заклади', '/admin/places/rejected', setRejected],
+      ['заклади', '/admin/places', setPlaces],
       ['акції', '/admin/promotions', setPromos]
     ];
     const results = await Promise.allSettled(requests.map(([, url]) => api.get(url)));
@@ -158,11 +169,11 @@ function AdminPanel({ user, showToast }) {
   };
 
   const deletePromo = async (promo) => {
-    if (!window.confirm(`Видалити акцію «${promo.title}» з платформи?`)) return;
     setBusyId(`promo-${promo.id}`);
     try {
       await api.delete(`/promotions/${promo.id}`);
       setPromos((list) => list.filter((p) => p.id !== promo.id));
+      setDialog(null);
       showToast('Акцію видалено', 'success');
     } catch (err) {
       showToast(errorMessage(err, 'Не вдалося видалити акцію'), 'error');
@@ -170,6 +181,29 @@ function AdminPanel({ user, showToast }) {
       setBusyId(null);
     }
   };
+
+  // Видалення закладу разом з акціями, відгуками, обраним і статистикою
+  const deletePlace = async (place) => {
+    setBusyId(`place-${place.id}`);
+    try {
+      const res = await api.delete(`/places/${place.id}`);
+      const strip = (list) => list.filter((p) => p.id !== place.id);
+      setPlaces(strip);
+      setPending(strip);
+      setRejected(strip);
+      setPromos((list) => list.filter((p) => p.place_id !== place.id));
+      setDialog(null);
+      showToast(res.data?.message || 'Заклад видалено', 'success');
+      load();
+    } catch (err) {
+      showToast(errorMessage(err, 'Не вдалося видалити заклад'), 'error');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  // Для картки з модерації беремо повні дані (кількість акцій, відгуків) зі списку всіх закладів
+  const askDeletePlace = (place) => setDialog({ kind: 'delete-place', target: places.find((p) => p.id === place.id) || place });
 
   // ---------- Фільтри ----------
   const roleCounts = useMemo(
@@ -192,6 +226,14 @@ function AdminPanel({ user, showToast }) {
     const q = promoQuery.trim().toLowerCase();
     const matches = !q || p.title?.toLowerCase().includes(q) || p.place_name?.toLowerCase().includes(q);
     return matches && (promoFilter === 'all' || promoState(p) === promoFilter);
+  });
+
+  const placeCounts = places.reduce((acc, p) => ({ ...acc, [p.status]: (acc[p.status] || 0) + 1 }), {});
+  const shownPlaces = places.filter((p) => {
+    const q = placeQuery.trim().toLowerCase();
+    const matches = !q || [p.name, p.merchant_email, p.merchant_name, p.region_name, p.address]
+      .some((v) => v?.toLowerCase().includes(q));
+    return matches && (placeFilter === 'all' || p.status === placeFilter);
   });
 
   if (loading) return <div className="page"><Spinner label="Завантажуємо панель…" /></div>;
@@ -232,7 +274,7 @@ function AdminPanel({ user, showToast }) {
         >
           <Check size={15} /> {pl.rejection_reason ? 'Підтвердити все одно' : 'Підтвердити'}
         </button>
-        {!pl.rejection_reason && (
+        {!pl.rejection_reason ? (
           <button
             type="button"
             className="btn btn-danger-soft btn-sm"
@@ -240,6 +282,15 @@ function AdminPanel({ user, showToast }) {
             disabled={busyId === `place-${pl.id}`}
           >
             <X size={15} /> Відхилити
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="btn btn-danger-soft btn-sm"
+            onClick={() => askDeletePlace(pl)}
+            disabled={busyId === `place-${pl.id}`}
+          >
+            <Trash2 size={15} /> Видалити
           </button>
         )}
         <Link to={`/places/${pl.id}`} className="btn btn-secondary btn-sm">
@@ -275,6 +326,7 @@ function AdminPanel({ user, showToast }) {
           tabs={[
             { key: 'overview', label: 'Огляд', icon: LayoutDashboard },
             { key: 'moderation', label: 'Модерація', icon: Hourglass, count: pending.length },
+            { key: 'places', label: 'Заклади', icon: Store, count: places.length },
             { key: 'users', label: 'Користувачі', icon: Users, count: users.length },
             { key: 'promos', label: 'Акції', icon: TicketPercent, count: promos.length }
           ]}
@@ -384,6 +436,76 @@ function AdminPanel({ user, showToast }) {
       )}
 
       {/* ================= КОРИСТУВАЧІ ================= */}
+      {tab === 'places' && (
+        <>
+          <div className="list-toolbar">
+            <div className="field-control with-icon list-search">
+              <Search size={17} className="field-icon" />
+              <input className="input" placeholder="Пошук за назвою, містом або email власника…" value={placeQuery} onChange={(e) => setPlaceQuery(e.target.value)} />
+            </div>
+            <div className="filter-chips filter-row">
+              {[
+                { key: 'all', label: 'Усі', n: places.length },
+                { key: 'verified', label: 'Опубліковані', n: placeCounts.verified || 0 },
+                { key: 'pending', label: 'На перевірці', n: placeCounts.pending || 0 },
+                { key: 'rejected', label: 'Відхилені', n: placeCounts.rejected || 0 }
+              ].map((f) => (
+                <button key={f.key} type="button" className={`filter-chip ${placeFilter === f.key ? 'active' : ''}`} onClick={() => setPlaceFilter(f.key)}>
+                  {f.label} <span className="chip-count">{f.n}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {shownPlaces.length === 0 ? (
+            <EmptyState icon={Store} title="Закладів не знайдено" text="Спробуйте інший запит або фільтр." />
+          ) : (
+            <ul className="row-list">
+              {shownPlaces.map((pl) => {
+                const st = PLACE_STATUS[pl.status];
+                const busy = busyId === `place-${pl.id}`;
+                return (
+                  <li key={pl.id} className={`row-item place-row ${pl.status === 'rejected' ? 'is-hidden-soft' : ''}`}>
+                    <Thumb url={pl.logo_url} fallback="🏪" fit="contain" />
+                    <div className="row-main">
+                      <div className="row-title">{pl.name}</div>
+                      <div className="row-meta">
+                        <span><MapPin size={13} /> {[pl.region_name, pl.category_name].filter(Boolean).join(' · ') || '—'}</span>
+                        <span><Mail size={13} /> {pl.merchant_email || 'власника видалено'}</span>
+                        <span>
+                          <TicketPercent size={13} /> {pl.promotions_count} {pluralUk(pl.promotions_count, ['акція', 'акції', 'акцій'])}
+                          {pl.active_promotions_count > 0 && ` (${pl.active_promotions_count} активн.)`}
+                        </span>
+                        {pl.rating && <span><Star size={13} /> {Number(pl.rating).toFixed(1)} · {pl.reviews_count} {pluralUk(pl.reviews_count, ['відгук', 'відгуки', 'відгуків'])}</span>}
+                        {pl.rejection_reason && <span className="row-reason">Причина: {pl.rejection_reason}</span>}
+                      </div>
+                    </div>
+                    <Badge tone={st.tone} icon={st.icon}>{st.label}</Badge>
+                    <div className="row-actions">
+                      <Link to={`/places/${pl.id}`} className="icon-btn" title="Сторінка закладу" aria-label="Сторінка закладу">
+                        <ExternalLink size={16} />
+                      </Link>
+                      {pl.status === 'verified' ? (
+                        <button type="button" className="icon-btn" onClick={() => setDialog({ kind: 'reject', target: pl })} disabled={busy} title="Зняти з публікації" aria-label="Зняти з публікації">
+                          <Ban size={16} />
+                        </button>
+                      ) : (
+                        <button type="button" className="icon-btn" onClick={() => approvePlace(pl)} disabled={busy} title="Підтвердити й опублікувати" aria-label="Підтвердити й опублікувати">
+                          <Check size={16} />
+                        </button>
+                      )}
+                      <button type="button" className="icon-btn icon-btn-danger" onClick={() => askDeletePlace(pl)} disabled={busy} title="Видалити заклад" aria-label="Видалити заклад">
+                        <Trash2 size={16} />
+                      </button>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </>
+      )}
+
       {tab === 'users' && (
         <>
           <div className="list-toolbar">
@@ -524,7 +646,7 @@ function AdminPanel({ user, showToast }) {
                       <button
                         type="button"
                         className="icon-btn icon-btn-danger"
-                        onClick={() => deletePromo(p)}
+                        onClick={() => setDialog({ kind: 'delete-promo', target: p })}
                         disabled={busyId === `promo-${p.id}`}
                         title="Видалити акцію"
                         aria-label="Видалити акцію"
@@ -542,11 +664,15 @@ function AdminPanel({ user, showToast }) {
 
       <ReasonModal
         open={dialog?.kind === 'reject'}
-        title={`Відхилити «${dialog?.target?.name ?? ''}»`}
-        text="Власник побачить причину в кабінеті. Коли він виправить дані, заклад знову з'явиться в черзі модерації."
+        title={`${dialog?.target?.is_verified ? 'Зняти з публікації' : 'Відхилити'} «${dialog?.target?.name ?? ''}»`}
+        text={
+          dialog?.target?.is_verified
+            ? 'Заклад і всі його акції зникнуть з каталогу. Власник побачить причину в кабінеті й зможе виправити дані — тоді заклад знову піде на перевірку.'
+            : "Власник побачить причину в кабінеті. Коли він виправить дані, заклад знову з'явиться в черзі модерації."
+        }
         presets={REJECT_PRESETS}
         required
-        confirmLabel="Відхилити"
+        confirmLabel={dialog?.target?.is_verified ? 'Зняти з публікації' : 'Відхилити'}
         confirmIcon={X}
         busy={busyId === `place-${dialog?.target?.id}`}
         onConfirm={(reason) => rejectPlace(dialog.target, reason)}
@@ -561,6 +687,30 @@ function AdminPanel({ user, showToast }) {
         confirmIcon={EyeOff}
         busy={busyId === `promo-${dialog?.target?.id}`}
         onConfirm={(reason) => setPromoHidden(dialog.target, true, reason)}
+        onClose={() => setDialog(null)}
+      />
+      <ConfirmModal
+        open={dialog?.kind === 'delete-place'}
+        title={`Видалити заклад «${dialog?.target?.name ?? ''}»?`}
+        text="Це остаточно, відновити не вийде. Разом із закладом буде видалено:"
+        details={[
+          `${dialog?.target?.promotions_count ?? 0} ${pluralUk(dialog?.target?.promotions_count ?? 0, ['акція', 'акції', 'акцій'])}`,
+          `${dialog?.target?.reviews_count ?? 0} ${pluralUk(dialog?.target?.reviews_count ?? 0, ['відгук', 'відгуки', 'відгуків'])}`,
+          'записи користувачів в обраному та статистику переглядів'
+        ]}
+        requireText={dialog?.target?.name}
+        confirmLabel="Видалити заклад"
+        busy={busyId === `place-${dialog?.target?.id}`}
+        onConfirm={() => deletePlace(dialog.target)}
+        onClose={() => setDialog(null)}
+      />
+      <ConfirmModal
+        open={dialog?.kind === 'delete-promo'}
+        title={`Видалити акцію «${dialog?.target?.title ?? ''}»?`}
+        text="Акція зникне з каталогу, обраного користувачів і статистики закладу. Відновити її не вийде."
+        confirmLabel="Видалити акцію"
+        busy={busyId === `promo-${dialog?.target?.id}`}
+        onConfirm={() => deletePromo(dialog.target)}
         onClose={() => setDialog(null)}
       />
     </div>

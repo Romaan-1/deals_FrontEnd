@@ -3231,3 +3231,26 @@ body.dark-mode .an-delta.is-down {
     display: none;
   }
 }
+
+/* ===== Видалення закладів (підтвердження) ===== */
+.confirm-details {
+  margin: 0;
+  padding: 10px 14px 10px 30px;
+  border-radius: 10px;
+  background: var(--danger-soft);
+  color: var(--text-primary);
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.venue-delete {
+  margin-left: auto;
+}
+
+.row-item.is-hidden-soft {
+  opacity: 0.85;
+}
+
+.place-row .thumb {
+  flex-shrink: 0;
+}

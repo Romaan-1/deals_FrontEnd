@@ -2,13 +2,15 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Store, Plus, TicketPercent, LayoutDashboard, Clock, CheckCircle2, Hourglass, Star, Pencil, Trash2,
-  ExternalLink, MapPin, Phone, AlertTriangle, CalendarClock, MessageSquare, EyeOff, Ban
+  ExternalLink, MapPin, Phone, AlertTriangle, CalendarClock, MessageSquare, EyeOff, Ban, BarChart3
 } from 'lucide-react';
 import api, { errorMessage } from '../api/client';
 import { discountTone } from '../utils/discount';
 import { isImageUrl, resolveImageUrl, pluralUk, formatDate } from '../utils/format';
 import { Alert, Badge, EmptyState, Field, Modal, PageHeader, Spinner, Tabs } from '../components/ui';
 import ImageInput from '../components/ImageInput';
+import AnalyticsPanel from '../components/AnalyticsPanel';
+import ConfirmModal from '../components/ConfirmModal';
 
 // ---------- Допоміжне ----------
 const toLocalInput = (date) => {
@@ -66,6 +68,8 @@ function MerchantCabinet({ user, showToast }) {
 
   const [promoFilter, setPromoFilter] = useState('all');
   const [placeModal, setPlaceModal] = useState(null); // { mode: 'create'|'edit', data }
+  const [confirm, setConfirm] = useState(null); // { kind: 'place' | 'promo', target }
+  const [deleting, setDeleting] = useState(false);
   const [promoModal, setPromoModal] = useState(null);
   const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -223,13 +227,32 @@ function MerchantCabinet({ user, showToast }) {
   };
 
   const deletePromo = async (promo) => {
-    if (!window.confirm(`Видалити акцію «${promo.title}»?`)) return;
+    setDeleting(true);
     try {
       await api.delete(`/promotions/${promo.id}`);
       setPromos((list) => list.filter((p) => p.id !== promo.id));
+      setConfirm(null);
       showToast('Акцію видалено', 'success');
     } catch (err) {
       showToast(errorMessage(err, 'Не вдалося видалити акцію'), 'error');
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  // Видалення закладу разом з усіма його акціями
+  const deletePlace = async (place) => {
+    setDeleting(true);
+    try {
+      await api.delete(`/places/${place.id}`);
+      setPlaces((list) => list.filter((p) => p.id !== place.id));
+      setPromos((list) => list.filter((p) => Number(p.place_id) !== Number(place.id)));
+      setConfirm(null);
+      showToast(`Заклад «${place.name}» видалено`, 'success');
+    } catch (err) {
+      showToast(errorMessage(err, 'Не вдалося видалити заклад'), 'error');
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -278,11 +301,15 @@ function MerchantCabinet({ user, showToast }) {
           onChange={setTab}
           tabs={[
             { key: 'overview', label: 'Огляд', icon: LayoutDashboard },
+            { key: 'analytics', label: 'Аналітика', icon: BarChart3 },
             { key: 'promos', label: 'Акції', icon: TicketPercent, count: promos.length },
             { key: 'places', label: 'Заклади', icon: Store, count: places.length }
           ]}
         />
       </div>
+
+      {/* ================= АНАЛІТИКА ================= */}
+      {tab === 'analytics' && <AnalyticsPanel places={places} />}
 
       {/* ================= ОГЛЯД ================= */}
       {tab === 'overview' && (
@@ -461,7 +488,7 @@ function MerchantCabinet({ user, showToast }) {
                       <button type="button" className="icon-btn" onClick={() => openPromoModal(p)} title="Редагувати" aria-label="Редагувати">
                         <Pencil size={16} />
                       </button>
-                      <button type="button" className="icon-btn icon-btn-danger" onClick={() => deletePromo(p)} title="Видалити" aria-label="Видалити">
+                      <button type="button" className="icon-btn icon-btn-danger" onClick={() => setConfirm({ kind: 'promo', target: p })} title="Видалити" aria-label="Видалити">
                         <Trash2 size={16} />
                       </button>
                     </div>
@@ -539,6 +566,15 @@ function MerchantCabinet({ user, showToast }) {
                   <Link to={`/places/${pl.id}`} className="btn btn-ghost btn-sm">
                     <ExternalLink size={15} /> Сторінка
                   </Link>
+                  <button
+                    type="button"
+                    className="icon-btn icon-btn-danger venue-delete"
+                    onClick={() => setConfirm({ kind: 'place', target: pl })}
+                    title="Видалити заклад"
+                    aria-label={`Видалити заклад ${pl.name}`}
+                  >
+                    <Trash2 size={16} />
+                  </button>
                 </div>
               </article>
             ))}
@@ -663,6 +699,34 @@ function MerchantCabinet({ user, showToast }) {
           </form>
         )}
       </Modal>
+
+      <ConfirmModal
+        open={confirm?.kind === 'place'}
+        title={`Видалити заклад «${confirm?.target?.name ?? ''}»?`}
+        text="Це остаточно, відновити не вийде. Разом із закладом буде видалено:"
+        details={[
+          (() => {
+            const n = promos.filter((p) => Number(p.place_id) === Number(confirm?.target?.id)).length;
+            return `${n} ${pluralUk(n, ['акція', 'акції', 'акцій'])}`;
+          })(),
+          `${Number(confirm?.target?.reviews_count) || 0} ${pluralUk(Number(confirm?.target?.reviews_count) || 0, ['відгук', 'відгуки', 'відгуків'])}`,
+          'збереження покупців в обраному та статистику'
+        ]}
+        requireText={confirm?.target?.name}
+        confirmLabel="Видалити заклад"
+        busy={deleting}
+        onConfirm={() => deletePlace(confirm.target)}
+        onClose={() => setConfirm(null)}
+      />
+      <ConfirmModal
+        open={confirm?.kind === 'promo'}
+        title={`Видалити акцію «${confirm?.target?.title ?? ''}»?`}
+        text="Акція зникне з каталогу та обраного покупців. Якщо хочете лише зупинити її на час — краще відредагуйте дату завершення."
+        confirmLabel="Видалити акцію"
+        busy={deleting}
+        onConfirm={() => deletePromo(confirm.target)}
+        onClose={() => setConfirm(null)}
+      />
     </div>
   );
 }
