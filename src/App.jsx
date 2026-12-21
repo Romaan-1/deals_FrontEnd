@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { CircleCheck, CircleAlert } from 'lucide-react';
 import api, { errorMessage } from './api/client';
 import Header from './components/Header';
@@ -21,6 +21,21 @@ const readStoredUser = () => {
     return null;
   }
 };
+
+const readStoredRegion = () => {
+  try {
+    const r = JSON.parse(localStorage.getItem('region') || 'null');
+    return r && r.id ? r : null;
+  } catch {
+    return null;
+  }
+};
+
+// Старі посилання /place/:id ведуть на нову адресу /places/:id
+function LegacyPlaceRedirect() {
+  const { id } = useParams();
+  return <Navigate to={`/places/${id}`} replace />;
+}
 
 // Сторінка лише для користувачів, що увійшли (і, за потреби, з певною роллю)
 function RequireAuth({ user, roles, children }) {
@@ -61,7 +76,7 @@ export default function App() {
   const [token, setToken] = useState(() => localStorage.getItem('token') || '');
 
   const [regions, setRegions] = useState([]);
-  const [activeRegion, setActiveRegion] = useState(null);
+  const [activeRegion, setActiveRegion] = useState(readStoredRegion);
   const [searchQuery, setSearchQuery] = useState('');
   const [showRegionModal, setShowRegionModal] = useState(false);
   const [theme, setTheme] = useState(() => localStorage.getItem('theme') || 'light');
@@ -83,6 +98,19 @@ export default function App() {
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#0b1120' : '#ffffff');
     localStorage.setItem('theme', theme);
   }, [theme]);
+
+  // Вибране місто зберігається між візитами (вимога 101)
+  useEffect(() => {
+    if (activeRegion) localStorage.setItem('region', JSON.stringify({ id: activeRegion.id, name: activeRegion.name }));
+    else localStorage.removeItem('region');
+  }, [activeRegion]);
+
+  // Якщо збережене місто видалили з бази — скидаємо вибір
+  useEffect(() => {
+    if (regions.length && activeRegion && !regions.some((r) => Number(r.id) === Number(activeRegion.id))) {
+      setActiveRegion(null);
+    }
+  }, [regions, activeRegion]);
 
   const fetchRegions = useCallback(() => {
     api.get('/regions')
@@ -165,7 +193,8 @@ export default function App() {
               />
             }
           />
-          <Route path="/place/:id" element={<PlacePage user={currentUser} showToast={showToast} />} />
+          <Route path="/places/:id" element={<PlacePage user={currentUser} showToast={showToast} />} />
+          <Route path="/place/:id" element={<LegacyPlaceRedirect />} />
           <Route path="/login" element={<AuthPage onLogin={handleAuthSuccess} />} />
           <Route path="/register" element={<AuthPage onLogin={handleAuthSuccess} />} />
           <Route path="/forgot-password" element={<AuthPage onLogin={handleAuthSuccess} />} />

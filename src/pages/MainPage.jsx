@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
   X, MapPin, ChevronDown, ChevronLeft, ChevronRight, Check, Heart, Store, Sparkles, Gift,
@@ -9,6 +9,10 @@ import { isImageUrl, resolveImageUrl, pluralUk } from '../utils/format';
 import CategoryIcon from '../components/CategoryIcon';
 import PromoCard from '../components/PromoCard';
 import useFavorites from '../hooks/useFavorites';
+import useDebouncedValue from '../hooks/useDebouncedValue';
+
+const PAGE_SIZE = 12; // скільки карток довантажувати за раз (вимога 102)
+const DISCOUNT_PARAMS = { '30': { min_discount: 30 }, '50': { min_discount: 50 }, urgent: { ending_within_hours: 24 } };
 
 // ==========================================
 // 2. ГОЛОВНА СТОРІНКА (MAIN CATALOG)
@@ -60,6 +64,11 @@ function MainPage({ user, activeRegion, searchQuery, showToast, onClearSearch, o
   const [discountFilter, setDiscountFilter] = useState('all');
   const [sortMenuOpen, setSortMenuOpen] = useState(false);
   const [loadingPromos, setLoadingPromos] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [totalPromos, setTotalPromos] = useState(0);
+  const requestRef = useRef(0);
+  // Пошук із затримкою 250 мс — не шлемо запит на кожну літеру (вимога 103)
+  const debouncedSearch = useDebouncedValue((searchQuery || '').trim(), 250);
   const [loadingPlaces, setLoadingPlaces] = useState(true);
   const [catScroll, setCatScroll] = useState({ left: false, right: false });
   const categoriesRef = useRef(null);
@@ -78,57 +87,15 @@ function MainPage({ user, activeRegion, searchQuery, showToast, onClearSearch, o
 
   const currentSort = sortOptions.find((opt) => opt.key === sortBy) || sortOptions[0];
   const navigate = useNavigate();
-  // Допоміжна функція для витягування відсотка знижки з рядка (напр. "-35%" -> 35)
-  const parseDiscountPercent = (val) => {
-    if (!val) return 0;
-    const match = String(val).match(/(\d+)\s*%/);
-    if (match) return Number(match[1]);
-    const numMatch = String(val).match(/(\d+)/);
-    return numMatch ? Number(numMatch[1]) : 0;
-  };
-
-  // Мапа рейтингів закладів для сортування за рейтингом
-  const placeRatingMap = popularPlaces.reduce((acc, pl) => {
-    acc[Number(pl.id)] = Number(pl.rating || 0);
-    return acc;
-  }, {});
-
   const categoryNameById = categories.reduce((acc, c) => {
     acc[Number(c.id)] = c.name;
     return acc;
   }, {});
 
+  // Фільтри й сортування виконує бекенд; тут лише прибираємо картки, що прострочились під час перегляду
   const isNotExpired = (p) => !p.end_date || new Date(p.end_date).getTime() > Date.now();
-  const liveCount = promotions.filter(isNotExpired).length;
-
-  const activePromotions = promotions
-    .filter(isNotExpired)
-    .filter((p) => {
-      if (discountFilter === '30') return parseDiscountPercent(p.discount_value) >= 30;
-      if (discountFilter === '50') return parseDiscountPercent(p.discount_value) >= 50;
-      if (discountFilter === 'urgent') {
-        if (!p.end_date) return false;
-        const left = new Date(p.end_date).getTime() - Date.now();
-        return left > 0 && left <= 24 * 60 * 60 * 1000; // менше 24 годин
-      }
-      return true;
-    })
-    .sort((a, b) => {
-      if (sortBy === 'discount') {
-        return parseDiscountPercent(b.discount_value) - parseDiscountPercent(a.discount_value);
-      }
-      if (sortBy === 'ending_soon') {
-        const timeA = a.end_date ? new Date(a.end_date).getTime() : Infinity;
-        const timeB = b.end_date ? new Date(b.end_date).getTime() : Infinity;
-        return timeA - timeB;
-      }
-      if (sortBy === 'rating') {
-        const rA = Number(a.place_rating || placeRatingMap[Number(a.place_id)] || 0);
-        const rB = Number(b.place_rating || placeRatingMap[Number(b.place_id)] || 0);
-        return rB - rA;
-      }
-      return Number(b.id) - Number(a.id); // 'newest' — найновіші зверху
-    });
+  const activePromotions = promotions.filter(isNotExpired);
+  const hasMore = promotions.length < totalPromos;
 
   // Заклади з активними акціями — першими
   const sortedPlaces = [...popularPlaces].sort(
@@ -152,32 +119,61 @@ function MainPage({ user, activeRegion, searchQuery, showToast, onClearSearch, o
       .finally(() => setLoadingPlaces(false));
   }, [activeRegion]);
 
+  const fetchPromotions = useCallback(
+    (offset) => {
+      const params = { sort: sortBy, limit: PAGE_SIZE, offset, ...(DISCOUNT_PARAMS[discountFilter] || {}) };
+      if (selectedCategory !== null) params.category_id = selectedCategory;
+      if (activeRegion) params.region_id = activeRegion.id;
+      if (debouncedSearch) params.search = debouncedSearch;
+      return api.get('/promotions', { params });
+    },
+    [sortBy, discountFilter, selectedCategory, activeRegion, debouncedSearch]
+  );
+
+  // Перша сторінка — при кожній зміні фільтрів
   useEffect(() => {
-    const params = new URLSearchParams();
-    if (selectedCategory !== null) params.append('category_id', selectedCategory);
-    if (activeRegion) params.append('region_id', activeRegion.id);
-    if (searchQuery && searchQuery.trim() !== '') params.append('search', searchQuery.trim());
-
-    const queryString = params.toString();
-    const url = queryString ? `/promotions?${queryString}` : '/promotions';
-
+    const requestId = ++requestRef.current;
     setLoadingPromos(true);
-    api.get(url)
-      .then(res => {
+    fetchPromotions(0)
+      .then((res) => {
+        if (requestId !== requestRef.current) return; // відповідь на застарілий запит
         const data = Array.isArray(res.data) ? res.data : [];
-        if (selectedCategory !== null) {
-          setPromotions(data.filter(p => !p.category_id || Number(p.category_id) === Number(selectedCategory)));
-        } else {
-          setPromotions(data);
-        }
+        setPromotions(data);
+        setTotalPromos(Number(res.headers['x-total-count']) || data.length);
       })
-      .catch(err => {
-        console.error('Помилка фільтрації акцій:', err);
+      .catch((err) => {
+        if (requestId !== requestRef.current) return;
+        console.error('Помилка завантаження акцій:', err);
         setPromotions([]);
+        setTotalPromos(0);
       })
-      .finally(() => setLoadingPromos(false));
-  }, [selectedCategory, activeRegion, searchQuery]);
+      .finally(() => {
+        if (requestId === requestRef.current) setLoadingPromos(false);
+      });
+  }, [fetchPromotions]);
 
+  // «Показати ще» — наступна порція
+  const loadMore = () => {
+    const requestId = requestRef.current;
+    setLoadingMore(true);
+    fetchPromotions(promotions.length)
+      .then((res) => {
+        if (requestId !== requestRef.current) return;
+        const data = Array.isArray(res.data) ? res.data : [];
+        setPromotions((prev) => {
+          const seen = new Set(prev.map((p) => p.id));
+          return [...prev, ...data.filter((p) => !seen.has(p.id))];
+        });
+        setTotalPromos(Number(res.headers['x-total-count']) || totalPromos);
+      })
+      .catch(() => showToast?.('Не вдалося завантажити ще акції', 'error'))
+      .finally(() => setLoadingMore(false));
+  };
+
+  const handleExpire = useCallback((id) => {
+    setPromotions((prev) => prev.filter((item) => item.id !== id));
+    setTotalPromos((t) => Math.max(0, t - 1));
+  }, []);
 
   // Стрілки та затемнення країв стрічки категорій
   const updateCategoryArrows = () => {
@@ -267,8 +263,8 @@ function MainPage({ user, activeRegion, searchQuery, showToast, onClearSearch, o
 
         <div className="hero-stats">
           <div className="hero-stat">
-            <strong>{loadingPromos ? '—' : liveCount}</strong>
-            <span>{pluralUk(liveCount, ['активна акція', 'активні акції', 'активних акцій'])}</span>
+            <strong>{loadingPromos ? '—' : totalPromos}</strong>
+            <span>{pluralUk(totalPromos, ['активна акція', 'активні акції', 'активних акцій'])}</span>
           </div>
           <div className="hero-stat">
             <strong>{loadingPlaces ? '—' : popularPlaces.length}</strong>
@@ -360,7 +356,7 @@ function MainPage({ user, activeRegion, searchQuery, showToast, onClearSearch, o
                 type="button"
                 key={place.id}
                 className="place-card"
-                onClick={() => navigate(`/place/${place.id}`)}
+                onClick={() => navigate(`/places/${place.id}`)}
               >
                 <div className="place-logo">
                   {isImageUrl(place.logo_url) ? (
@@ -417,8 +413,8 @@ function MainPage({ user, activeRegion, searchQuery, showToast, onClearSearch, o
         <h3 className="section-title">
           <Flame size={20} className="section-title-icon" />
           {searchQuery ? `Результати пошуку «${searchQuery}»` : 'Гарячі пропозиції'}
-          {!loadingPromos && activePromotions.length > 0 && (
-            <span className="count-badge">{activePromotions.length}</span>
+          {!loadingPromos && totalPromos > 0 && (
+            <span className="count-badge">{totalPromos}</span>
           )}
         </h3>
       </div>
@@ -521,9 +517,20 @@ function MainPage({ user, activeRegion, searchQuery, showToast, onClearSearch, o
               promo={promo}
               isFavorite={isFavorite(promo.id)}
               onToggleFavorite={toggleFavorite}
-              onExpire={(id) => setPromotions((prev) => prev.filter((item) => item.id !== id))}
+              onExpire={handleExpire}
             />
           ))}
+        </div>
+      )}
+
+      {!loadingPromos && hasMore && (
+        <div className="load-more">
+          <button type="button" className="btn btn-secondary" onClick={loadMore} disabled={loadingMore}>
+            {loadingMore ? 'Завантаження…' : 'Показати ще'}
+          </button>
+          <span className="load-more-note">
+            Показано {promotions.length} з {totalPromos}
+          </span>
         </div>
       )}
 

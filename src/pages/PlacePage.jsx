@@ -4,6 +4,7 @@ import {
   ArrowLeft, MapPin, Clock, Phone, Star, Navigation, MessageSquare, Trash2, TicketPercent, Store, ShieldAlert
 } from 'lucide-react';
 import api, { errorMessage } from '../api/client';
+import { trackPlaceView } from '../utils/analytics';
 import { isImageUrl, resolveImageUrl, pluralUk, formatDate } from '../utils/format';
 import PromoCard from '../components/PromoCard';
 import useFavorites from '../hooks/useFavorites';
@@ -48,7 +49,7 @@ const initialsOf = (name = '') =>
   name.split(/\s+/).filter(Boolean).map((w) => w[0]).slice(0, 2).join('').toUpperCase() || '?';
 
 // ==========================================
-// СТОРІНКА ЗАКЛАДУ (/place/:id)
+// СТОРІНКА ЗАКЛАДУ (/places/:id)
 // ==========================================
 function PlacePage({ user, showToast }) {
   const { id } = useParams();
@@ -78,6 +79,11 @@ function PlacePage({ user, showToast }) {
     setNotFound(false);
     fetchPlace();
   }, [fetchPlace]);
+
+  // Перегляд сторінки закладу — для аналітики власника (вимога 121)
+  useEffect(() => {
+    if (placeData?.place?.is_verified) trackPlaceView(placeData.place.id);
+  }, [placeData?.place?.id, placeData?.place?.is_verified]);
 
   if (notFound) {
     return (
@@ -273,7 +279,7 @@ function PlacePage({ user, showToast }) {
                   <div className="review-login">
                     <h3>Були тут?</h3>
                     <p className="muted">Увійдіть, щоб оцінити заклад і допомогти іншим.</p>
-                    <Link to="/login" state={{ from: `/place/${id}` }} className="btn btn-primary">
+                    <Link to="/login" state={{ from: `/places/${id}` }} className="btn btn-primary">
                       Увійти й залишити відгук
                     </Link>
                   </div>

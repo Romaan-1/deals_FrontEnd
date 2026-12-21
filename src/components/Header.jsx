@@ -116,10 +116,18 @@ function Header({ searchQuery, setSearchQuery, activeRegion, onOpenRegionModal, 
           <MapPin size={21} />
           <span className="bottom-nav-ellipsis">{activeRegion ? activeRegion.name : 'Місто'}</span>
         </button>
-        <NavLink to={user ? '/favorites' : '/login'} state={user ? undefined : { from: '/favorites' }} className={tabClass}>
-          <Heart size={21} />
-          <span>Обране</span>
-        </NavLink>
+        {user ? (
+          <NavLink to="/favorites" className={tabClass}>
+            <Heart size={21} />
+            <span>Обране</span>
+          </NavLink>
+        ) : (
+          // Для гостя «Обране» веде на вхід, але не підсвічується разом з «Увійти»
+          <Link to="/login" state={{ from: '/favorites' }} className="bottom-nav-item">
+            <Heart size={21} />
+            <span>Обране</span>
+          </Link>
+        )}
         {isMerchant && (
           <NavLink to="/merchant" className={tabClass}>
             <Store size={21} />

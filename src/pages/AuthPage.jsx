@@ -167,7 +167,12 @@ function AuthPage({ onLogin }) {
         <p className="auth-subtitle">{subtitle}</p>
 
         {error && <Alert type="error">{error}</Alert>}
-        {notice && <Alert type="success">{notice}</Alert>}
+        {notice && (
+          <Alert type="success">
+            {notice}
+            {mode === 'forgot' && <><br /><small>Лист приходить протягом кількох хвилин. Не бачите його — перевірте папку «Спам».</small></>}
+          </Alert>
+        )}
 
         <form className="form-stack" onSubmit={handleSubmit} noValidate>
           {isRegister && (

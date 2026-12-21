@@ -1,84 +1,65 @@
-import { useState } from 'react';
-import { Search, MapPin, Globe, Plus, Check } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { Modal } from './ui';
 
-// Вікно вибору міста. Якщо міста немає в списку — його можна додати (для авторизованих).
-function RegionModal({ open, onClose, regions, activeRegion, onSelect, onAddCity, canAdd }) {
-  const [query, setQuery] = useState('');
+// Діалог із причиною для дій модерації (відхилити заклад, приховати акцію).
+// presets — швидкі варіанти, які підставляються в поле одним кліком.
+function ReasonModal({ open, title, text, presets = [], required = false, confirmLabel, confirmIcon: Icon, busy, onConfirm, onClose }) {
+  const [reason, setReason] = useState('');
 
-  const q = query.trim().toLowerCase();
-  const filtered = regions.filter((r) => r.name.toLowerCase().includes(q));
-  const exactMatch = regions.some((r) => r.name.toLowerCase() === q);
+  useEffect(() => {
+    if (open) setReason('');
+  }, [open]);
 
-  const choose = (region) => {
-    onSelect(region);
-    setQuery('');
-    onClose();
-  };
+  const trimmed = reason.trim();
+  const invalid = required && trimmed.length < 3;
 
-  const add = async () => {
-    if (!query.trim()) return;
-    const ok = await onAddCity(query.trim());
-    if (ok) setQuery('');
+  const submit = (e) => {
+    e.preventDefault();
+    if (!invalid && !busy) onConfirm(trimmed);
   };
 
   return (
-    <Modal open={open} onClose={onClose} title="Оберіть місто" size="sm">
-      <div className="field-control with-icon region-search">
-        <Search size={17} className="field-icon" />
-        <input
-          className="input"
-          autoFocus
-          placeholder="Назва міста…"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault();
-              if (filtered.length === 1) choose(filtered[0]);
-              else if (!filtered.length && q) add();
-            }
-          }}
-        />
-      </div>
-
-      <div className="region-list">
-        {!q && (
-          <button type="button" className={`region-item ${!activeRegion ? 'active' : ''}`} onClick={() => choose(null)}>
-            <Globe size={17} />
-            <span>Усі міста України</span>
-            {!activeRegion && <Check size={16} className="region-check" />}
+    <Modal
+      open={open}
+      title={title}
+      onClose={onClose}
+      size="sm"
+      footer={
+        <>
+          <button type="button" className="btn btn-secondary" onClick={onClose}>Скасувати</button>
+          <button type="submit" form="reason-form" className="btn btn-danger" disabled={invalid || busy}>
+            {Icon && <Icon size={16} />} {busy ? 'Зберігаємо…' : confirmLabel}
           </button>
+        </>
+      }
+    >
+      <form id="reason-form" onSubmit={submit} className="reason-form">
+        {text && <p className="muted">{text}</p>}
+        {presets.length > 0 && (
+          <div className="filter-chips reason-presets">
+            {presets.map((p) => (
+              <button key={p} type="button" className={`filter-chip ${trimmed === p ? 'active' : ''}`} onClick={() => setReason(p)}>
+                {p}
+              </button>
+            ))}
+          </div>
         )}
-
-        {filtered.map((r) => (
-          <button
-            key={r.id}
-            type="button"
-            className={`region-item ${activeRegion?.id === r.id ? 'active' : ''}`}
-            onClick={() => choose(r)}
-          >
-            <MapPin size={17} />
-            <span>{r.name}</span>
-            {activeRegion?.id === r.id && <Check size={16} className="region-check" />}
-          </button>
-        ))}
-
-        {q && !exactMatch && (
-          <button type="button" className="region-item region-add" onClick={add}>
-            <Plus size={17} />
-            <span>
-              {canAdd ? <>Додати місто «{query.trim()}»</> : <>Увійдіть, щоб додати «{query.trim()}»</>}
-            </span>
-          </button>
-        )}
-
-        {q && !filtered.length && (
-          <p className="region-empty">Такого міста ще немає в списку.</p>
-        )}
-      </div>
+        <label className="field">
+          <span className="field-label">Причина{required ? '' : ' (необов’язково)'}</span>
+          <textarea
+            className="input"
+            rows={3}
+            maxLength={500}
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            placeholder="Її побачить власник закладу в кабінеті"
+            autoFocus
+          />
+          <span className="field-hint">{reason.length}/500</span>
+        </label>
+      </form>
     </Modal>
   );
 }
 
-export default RegionModal;
+export default ReasonModal;

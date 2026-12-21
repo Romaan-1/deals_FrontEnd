@@ -2,14 +2,19 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Shield, LayoutDashboard, Hourglass, Users, TicketPercent, Store, RefreshCw, Check, ExternalLink, Trash2, Search,
-  MapPin, Clock, Phone, Mail, CheckCircle2, CalendarClock, UserCog
+  MapPin, Clock, Phone, Mail, CheckCircle2, CalendarClock, UserCog, X, Eye, EyeOff, Ban
 } from 'lucide-react';
+import ReasonModal from '../components/ReasonModal';
 import api, { errorMessage } from '../api/client';
+import { discountTone } from '../utils/discount';
 import { isImageUrl, resolveImageUrl, formatDate } from '../utils/format';
 import { Alert, Badge, EmptyState, PageHeader, Spinner, Tabs } from '../components/ui';
 
 const ROLE_LABELS = { user: 'Користувач', merchant: 'Бізнес', admin: 'Адміністратор' };
 const ROLE_TONES = { user: 'muted', merchant: 'success', admin: 'warning' };
+
+const REJECT_PRESETS = ['Вкажіть реальну адресу', 'Додайте робочий телефон', 'Невідповідна категорія', 'Схоже на дублікат'];
+const HIDE_PRESETS = ['Неправдива знижка', 'Порушує правила платформи', 'Скарги користувачів'];
 
 const initialsOf = (name = '') =>
   name.split(/\s+/).filter(Boolean).map((w) => w[0]).slice(0, 2).join('').toUpperCase() || '?';
@@ -41,6 +46,8 @@ function AdminPanel({ user, showToast }) {
   const [stats, setStats] = useState(null);
   const [users, setUsers] = useState([]);
   const [pending, setPending] = useState([]);
+  const [rejected, setRejected] = useState([]);
+  const [dialog, setDialog] = useState(null); // { kind: 'reject' | 'hide', target }
   const [promos, setPromos] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -58,6 +65,7 @@ function AdminPanel({ user, showToast }) {
       ['статистику', '/admin/stats', setStats],
       ['користувачів', '/admin/users', setUsers],
       ['заклади на модерації', '/admin/places/pending', setPending],
+      ['відхилені заклади', '/admin/places/rejected', setRejected],
       ['акції', '/admin/promotions', setPromos]
     ];
     const results = await Promise.allSettled(requests.map(([, url]) => api.get(url)));
@@ -80,10 +88,55 @@ function AdminPanel({ user, showToast }) {
     try {
       await api.put(`/admin/places/${place.id}/approve`, { is_verified: true });
       setPending((list) => list.filter((p) => p.id !== place.id));
+      setRejected((list) => list.filter((p) => p.id !== place.id));
       showToast(`Заклад «${place.name}» підтверджено`, 'success');
       load();
     } catch (err) {
       showToast(errorMessage(err, 'Не вдалося підтвердити заклад'), 'error');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  // Відхилення закладу з причиною (вимога 114)
+  const rejectPlace = async (place, reason) => {
+    setBusyId(`place-${place.id}`);
+    try {
+      await api.put(`/admin/places/${place.id}/reject`, { reason });
+      setPending((list) => list.filter((p) => p.id !== place.id));
+      setRejected((list) => [{ ...place, rejection_reason: reason }, ...list]);
+      setDialog(null);
+      showToast(`Заклад «${place.name}» відхилено`, 'success');
+      load();
+    } catch (err) {
+      showToast(errorMessage(err, 'Не вдалося відхилити заклад'), 'error');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  // Приховати / показати акцію (вимога 114)
+  const setPromoHidden = async (promo, isHidden, reason = '') => {
+    setBusyId(`promo-${promo.id}`);
+    try {
+      const res = await api.put(`/admin/promotions/${promo.id}/visibility`, { is_hidden: isHidden, reason });
+      const updated = res.data.promotion;
+      setPromos((list) =>
+        list.map((p) =>
+          p.id === promo.id
+            ? {
+              ...p,
+              is_hidden: updated.is_hidden,
+              hidden_reason: updated.hidden_reason,
+              is_live: !updated.is_hidden && updated.is_active && (!updated.end_date || new Date(updated.end_date) > new Date())
+            }
+            : p
+        )
+      );
+      setDialog(null);
+      showToast(isHidden ? 'Акцію приховано з каталогу' : 'Акцію знову показано', 'success');
+    } catch (err) {
+      showToast(errorMessage(err, 'Не вдалося змінити видимість акції'), 'error');
     } finally {
       setBusyId(null);
     }
@@ -130,7 +183,7 @@ function AdminPanel({ user, showToast }) {
     return matches && (roleFilter === 'all' || u.role === roleFilter);
   });
 
-  const promoState = (p) => (!p.place_is_verified ? 'unverified' : p.is_live ? 'live' : 'ended');
+  const promoState = (p) => (p.is_hidden ? 'hidden' : !p.place_is_verified ? 'unverified' : p.is_live ? 'live' : 'ended');
   const promoCounts = useMemo(
     () => promos.reduce((acc, p) => ({ ...acc, [promoState(p)]: (acc[promoState(p)] || 0) + 1 }), {}),
     [promos]
@@ -147,13 +200,15 @@ function AdminPanel({ user, showToast }) {
   const newestUsers = [...users].sort((a, b) => new Date(b.created_at) - new Date(a.created_at)).slice(0, 5);
 
   const renderPendingCard = (pl) => (
-    <article key={pl.id} className="venue-card">
+    <article key={pl.id} className={`venue-card ${pl.rejection_reason ? 'is-rejected' : ''}`}>
       <div className="venue-head">
         <Thumb url={pl.logo_url} fallback="🏬" fit="contain" />
         <div className="venue-title">
           <h3>{pl.name}</h3>
           <div className="venue-badges">
-            <Badge tone="warning" icon={Hourglass}>Очікує перевірки</Badge>
+            {pl.rejection_reason
+              ? <Badge tone="danger" icon={Ban}>Відхилено</Badge>
+              : <Badge tone="warning" icon={Hourglass}>Очікує перевірки</Badge>}
             {pl.category_name && <Badge tone="muted">{pl.category_name}</Badge>}
           </div>
         </div>
@@ -165,6 +220,9 @@ function AdminPanel({ user, showToast }) {
         <li><Mail size={14} /> {pl.merchant_name ? `${pl.merchant_name} · ` : ''}{pl.merchant_email || 'власник невідомий'}</li>
         {pl.created_at && <li><CalendarClock size={14} /> Заявка від {formatDate(pl.created_at)}</li>}
       </ul>
+      {pl.rejection_reason && (
+        <p className="reason-note"><strong>Причина:</strong> {pl.rejection_reason}</p>
+      )}
       <div className="venue-actions">
         <button
           type="button"
@@ -172,9 +230,19 @@ function AdminPanel({ user, showToast }) {
           onClick={() => approvePlace(pl)}
           disabled={busyId === `place-${pl.id}`}
         >
-          <Check size={15} /> Підтвердити
+          <Check size={15} /> {pl.rejection_reason ? 'Підтвердити все одно' : 'Підтвердити'}
         </button>
-        <Link to={`/place/${pl.id}`} className="btn btn-secondary btn-sm">
+        {!pl.rejection_reason && (
+          <button
+            type="button"
+            className="btn btn-danger-soft btn-sm"
+            onClick={() => setDialog({ kind: 'reject', target: pl })}
+            disabled={busyId === `place-${pl.id}`}
+          >
+            <X size={15} /> Відхилити
+          </button>
+        )}
+        <Link to={`/places/${pl.id}`} className="btn btn-secondary btn-sm">
           <ExternalLink size={15} /> Переглянути
         </Link>
       </div>
@@ -228,14 +296,14 @@ function AdminPanel({ user, showToast }) {
               label="Заклади"
               value={s.places?.total ?? '—'}
               tone="success"
-              hint={`${s.places?.verified ?? 0} підтверджено`}
+              hint={`${s.places?.verified ?? 0} підтверджено${s.places?.rejected ? ` · ${s.places.rejected} відхилено` : ''}`}
             />
             <StatCard
               icon={TicketPercent}
               label="Активні акції"
               value={s.promotions?.active ?? '—'}
               tone="accent"
-              hint={`з ${s.promotions?.total ?? promos.length} усього`}
+              hint={`з ${s.promotions?.total ?? promos.length} усього${s.promotions?.hidden ? ` · ${s.promotions.hidden} приховано` : ''}`}
             />
             <StatCard
               icon={Hourglass}
@@ -299,11 +367,20 @@ function AdminPanel({ user, showToast }) {
 
       {/* ================= МОДЕРАЦІЯ ================= */}
       {tab === 'moderation' && (
-        pending.length === 0 ? (
-          <EmptyState icon={CheckCircle2} title="Усі заявки розглянуто" text="Коли бізнес додасть новий заклад, він з'явиться тут." />
-        ) : (
-          <div className="venue-grid">{pending.map(renderPendingCard)}</div>
-        )
+        <>
+          {pending.length === 0 ? (
+            <EmptyState icon={CheckCircle2} title="Усі заявки розглянуто" text="Коли бізнес додасть новий заклад, він з'явиться тут." />
+          ) : (
+            <div className="venue-grid">{pending.map(renderPendingCard)}</div>
+          )}
+          {rejected.length > 0 && (
+            <section className="moderation-rejected">
+              <h2 className="panel-title"><Ban size={18} /> Відхилені <span className="chip-count">{rejected.length}</span></h2>
+              <p className="muted">Після того як власник виправить дані, заклад автоматично повернеться в чергу.</p>
+              <div className="venue-grid">{rejected.map(renderPendingCard)}</div>
+            </section>
+          )}
+        </>
       )}
 
       {/* ================= КОРИСТУВАЧІ ================= */}
@@ -383,7 +460,8 @@ function AdminPanel({ user, showToast }) {
                 { key: 'all', label: 'Усі', n: promos.length },
                 { key: 'live', label: 'Активні', n: promoCounts.live || 0 },
                 { key: 'ended', label: 'Завершені', n: promoCounts.ended || 0 },
-                { key: 'unverified', label: 'Заклад не перевірено', n: promoCounts.unverified || 0 }
+                { key: 'unverified', label: 'Заклад не перевірено', n: promoCounts.unverified || 0 },
+                { key: 'hidden', label: 'Приховані', n: promoCounts.hidden || 0 }
               ].map((f) => (
                 <button key={f.key} type="button" className={`filter-chip ${promoFilter === f.key ? 'active' : ''}`} onClick={() => setPromoFilter(f.key)}>
                   {f.label} <span className="chip-count">{f.n}</span>
@@ -399,25 +477,50 @@ function AdminPanel({ user, showToast }) {
               {shownPromos.map((p) => {
                 const state = promoState(p);
                 return (
-                  <li key={p.id} className="row-item">
+                  <li key={p.id} className={`row-item ${state === 'hidden' ? 'is-hidden' : ''}`}>
                     <Thumb url={p.image_url} fallback="🎁" />
                     <div className="row-main">
                       <div className="row-title">
-                        <span className="row-discount">{p.discount_value}</span>
+                        <span className={`row-discount tone-${discountTone(p.discount_value)}`}>{p.discount_value}</span>
                         {p.title}
                       </div>
                       <div className="row-meta">
                         <span><Store size={13} /> {p.place_name}{p.region_name ? `, ${p.region_name}` : ''}</span>
                         <span><CalendarClock size={13} /> {p.end_date ? `до ${formatDate(p.end_date)}` : 'Безстрокова'}</span>
+                        {state === 'hidden' && p.hidden_reason && <span className="row-reason">Причина: {p.hidden_reason}</span>}
                       </div>
                     </div>
                     {state === 'live' && <Badge tone="success" icon={CheckCircle2}>Активна</Badge>}
                     {state === 'ended' && <Badge tone="muted" icon={Clock}>Завершена</Badge>}
                     {state === 'unverified' && <Badge tone="warning" icon={Hourglass}>Заклад на перевірці</Badge>}
+                    {state === 'hidden' && <Badge tone="danger" icon={EyeOff}>Приховано</Badge>}
                     <div className="row-actions">
-                      <Link to={`/place/${p.place_id}`} className="icon-btn" title="Сторінка закладу" aria-label="Сторінка закладу">
+                      <Link to={`/places/${p.place_id}`} className="icon-btn" title="Сторінка закладу" aria-label="Сторінка закладу">
                         <ExternalLink size={16} />
                       </Link>
+                      {p.is_hidden ? (
+                        <button
+                          type="button"
+                          className="icon-btn"
+                          onClick={() => setPromoHidden(p, false)}
+                          disabled={busyId === `promo-${p.id}`}
+                          title="Показати в каталозі"
+                          aria-label="Показати в каталозі"
+                        >
+                          <Eye size={16} />
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className="icon-btn"
+                          onClick={() => setDialog({ kind: 'hide', target: p })}
+                          disabled={busyId === `promo-${p.id}`}
+                          title="Приховати з каталогу"
+                          aria-label="Приховати з каталогу"
+                        >
+                          <EyeOff size={16} />
+                        </button>
+                      )}
                       <button
                         type="button"
                         className="icon-btn icon-btn-danger"
@@ -436,6 +539,30 @@ function AdminPanel({ user, showToast }) {
           )}
         </>
       )}
+
+      <ReasonModal
+        open={dialog?.kind === 'reject'}
+        title={`Відхилити «${dialog?.target?.name ?? ''}»`}
+        text="Власник побачить причину в кабінеті. Коли він виправить дані, заклад знову з'явиться в черзі модерації."
+        presets={REJECT_PRESETS}
+        required
+        confirmLabel="Відхилити"
+        confirmIcon={X}
+        busy={busyId === `place-${dialog?.target?.id}`}
+        onConfirm={(reason) => rejectPlace(dialog.target, reason)}
+        onClose={() => setDialog(null)}
+      />
+      <ReasonModal
+        open={dialog?.kind === 'hide'}
+        title={`Приховати «${dialog?.target?.title ?? ''}»`}
+        text="Акція зникне з каталогу, сторінки закладу та обраного. Власник побачить її в кабінеті з позначкою «Приховано»."
+        presets={HIDE_PRESETS}
+        confirmLabel="Приховати"
+        confirmIcon={EyeOff}
+        busy={busyId === `promo-${dialog?.target?.id}`}
+        onConfirm={(reason) => setPromoHidden(dialog.target, true, reason)}
+        onClose={() => setDialog(null)}
+      />
     </div>
   );
 }

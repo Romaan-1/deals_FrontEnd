@@ -1,62 +1,63 @@
-import { useState, useEffect } from 'react';
-import { Clock } from 'lucide-react';
+import { useState, useEffect, useRef } from 'react';
+import { Clock, Flame } from 'lucide-react';
+import { pluralUk } from '../utils/format';
+
+const HOUR = 60 * 60 * 1000;
+const DAY = 24 * HOUR;
+
+// Людський текст залишку часу (вимога 108):
+// «Діє ще 3 дні» → «Закінчується через 5 год 12 хв» → «Закінчується через 4 хв 09 с»
+export const formatTimeLeft = (ms) => {
+  if (ms >= DAY) {
+    const days = Math.floor(ms / DAY);
+    return { text: `Діє ще ${days} ${pluralUk(days, ['день', 'дні', 'днів'])}`, urgent: false };
+  }
+  const hours = Math.floor(ms / HOUR);
+  const minutes = Math.floor((ms % HOUR) / 60000);
+  if (hours >= 1) return { text: `Закінчується через ${hours} год ${minutes} хв`, urgent: true };
+  const seconds = Math.floor((ms % 60000) / 1000);
+  return { text: `Закінчується через ${minutes} хв ${String(seconds).padStart(2, '0')} с`, urgent: true };
+};
 
 function PromoCountdown({ endDate, onExpire }) {
-  const [timeLeft, setTimeLeft] = useState(() => {
-    if (!endDate) return null;
-    return new Date(endDate).getTime() - Date.now();
-  });
+  const [timeLeft, setTimeLeft] = useState(() => (endDate ? new Date(endDate).getTime() - Date.now() : null));
+
+  // onExpire у ref, щоб нова функція від батька не перезапускала таймер
+  const onExpireRef = useRef(onExpire);
+  useEffect(() => {
+    onExpireRef.current = onExpire;
+  }, [onExpire]);
 
   useEffect(() => {
-    if (!endDate) return;
+    if (!endDate) return undefined;
+    const end = new Date(endDate).getTime();
+    let timer;
 
-    const interval = setInterval(() => {
-      const diff = new Date(endDate).getTime() - Date.now();
+    const tick = () => {
+      const diff = end - Date.now();
       if (diff <= 0) {
-        clearInterval(interval);
         setTimeLeft(0);
-        if (onExpire) onExpire(); // повідомляємо батьківський компонент, що акція закінчилась
-      } else {
-        setTimeLeft(diff);
+        onExpireRef.current?.(); // акція закінчилась — картку прибирають з каталогу
+        return;
       }
-    }, 1000);
+      setTimeLeft(diff);
+      // В останню годину оновлюємо щосекунди, інакше — щохвилини
+      timer = setTimeout(tick, diff < HOUR ? 1000 : Math.min(60000, diff % 60000 || 60000));
+    };
+    tick();
+    return () => clearTimeout(timer);
+  }, [endDate]);
 
-    return () => clearInterval(interval);
-  }, [endDate, onExpire]);
+  if (!endDate || timeLeft <= 0) return null;
 
-  if (!endDate) return null;
-  if (timeLeft <= 0) return null;
-
-  const days = Math.floor(timeLeft / (1000 * 60 * 60 * 24));
-  const hours = Math.floor((timeLeft / (1000 * 60 * 60)) % 24);
-  const minutes = Math.floor((timeLeft / (1000 * 60)) % 60);
-  const seconds = Math.floor((timeLeft / 1000) % 60);
-
-  const pad = (n) => String(n).padStart(2, '0');
-  const isUrgent = timeLeft < 24 * 60 * 60 * 1000; // менше 24 годин
+  const { text, urgent } = formatTimeLeft(timeLeft);
+  const Icon = urgent ? Flame : Clock;
 
   return (
-    <div
-      style={{
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: '6px',
-        padding: '4px 10px',
-        borderRadius: '999px',
-        fontSize: '12px',
-        fontWeight: '700',
-        fontVariantNumeric: 'tabular-nums',
-        backgroundColor: isUrgent ? 'rgba(239, 68, 68, 0.14)' : 'rgba(99, 102, 241, 0.12)',
-        color: isUrgent ? '#ef4444' : '#6366f1',
-        marginTop: '8px'
-      }}
-    >
-      <Clock size={13} />
-      <span>
-        {days > 0 ? `${days} дн. ` : ''}
-        {pad(hours)}:{pad(minutes)}:{pad(seconds)}
-      </span>
-    </div>
+    <span className={`countdown ${urgent ? 'urgent' : ''}`} title={new Date(endDate).toLocaleString('uk-UA')}>
+      <Icon size={13} />
+      {text}
+    </span>
   );
 }
 

@@ -1768,6 +1768,7 @@ footer.site-footer {
 
 /* ---------- Адаптив ---------- */
 @media (max-width: 1024px) {
+
   .nav-label,
   .user-menu-name {
     display: none;
@@ -1878,7 +1879,7 @@ footer.site-footer {
   }
 
   .footer-inner {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 24px;
   }
 }

@@ -1,14 +1,19 @@
 import { useNavigate } from 'react-router-dom';
 import { Heart, Gift, Store, MapPin } from 'lucide-react';
 import { isImageUrl, resolveImageUrl } from '../utils/format';
+import { discountTone } from '../utils/discount';
 import PromoCountdown from './PromoCountdown';
+import useTrackView from '../hooks/useTrackView';
+import { trackPromoClick } from '../utils/analytics';
 
 // Картка акції — однакова на головній, сторінці закладу та в обраному
 function PromoCard({ promo, isFavorite, onToggleFavorite, onExpire, showPlace = true, expired = false }) {
   const navigate = useNavigate();
-  const goToPlace = () => navigate(`/place/${promo.place_id}`);
+  const goToPlace = () => navigate(`/places/${promo.place_id}`);
+  const viewRef = useTrackView(promo.id, !expired); // перегляд для аналітики закладу
 
   const takeOffer = () => {
+    trackPromoClick(promo.id);
     const link = promo.link_url && promo.link_url.trim();
     if (link) {
       window.open(link.startsWith('http') ? link : `https://${link}`, '_blank', 'noopener,noreferrer');
@@ -18,7 +23,7 @@ function PromoCard({ promo, isFavorite, onToggleFavorite, onExpire, showPlace = 
   };
 
   return (
-    <article className={`card promo-card ${expired ? 'is-expired' : ''}`}>
+    <article ref={viewRef} className={`card promo-card ${expired ? 'is-expired' : ''}`}>
       {onToggleFavorite && (
         <button
           type="button"
@@ -42,7 +47,7 @@ function PromoCard({ promo, isFavorite, onToggleFavorite, onExpire, showPlace = 
           ) : (
             <span className="promo-media-emoji">{promo.image_url || '🎁'}</span>
           )}
-          <span className="discount-badge">{promo.discount_value || 'Знижка'}</span>
+          <span className={`discount-badge tone-${discountTone(promo.discount_value)}`}>{promo.discount_value || 'Знижка'}</span>
           {expired && <span className="expired-badge">Завершена</span>}
         </div>
 

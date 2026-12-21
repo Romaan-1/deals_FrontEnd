@@ -1,16 +1,52 @@
-# React + Vite
+# PromoHUB — Frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Веб-інтерфейс платформи локальних акцій і знижок: React 19, Vite, React Router, axios, lucide-react.
+Працює з бекендом [deals_BackEnd](https://github.com/Romaan-1/deals_BackEnd).
 
-Currently, two official plugins are available:
+## Запуск
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+```bash
+npm install
+cp .env.example .env     # адреса бекенду та Google Client ID
+npm run dev              # http://localhost:5173
+```
 
-## React Compiler
+Бекенд має бути запущений (за замовчуванням `http://localhost:5000`).
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Налаштування (.env)
 
-## Expanding the Oxlint configuration
+| Змінна | Призначення |
+|---|---|
+| `VITE_API_URL` | Адреса бекенду без `/api`, напр. `https://promohub-api.onrender.com` |
+| `VITE_GOOGLE_CLIENT_ID` | Client ID для входу через Google |
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+## Структура
+
+```
+src/
+  api/client.js        єдиний axios-клієнт: адреса з .env, токен, вихід при 401
+  config.js            змінні оточення
+  hooks/useFavorites   логіка «обраного» для всіх сторінок
+  components/          шапка, футер, картка акції, модалки, поля форм (ui.jsx)
+  pages/               MainPage, PlacePage, AuthPage, FavoritesPage,
+                       MerchantCabinet, AdminPanel, ResetPasswordPage, NotFoundPage
+  styles/ui.css        спільні стилі сторінок + адаптив
+  index.css            змінні теми, головна сторінка
+```
+
+## Сторінки
+
+| Шлях | Доступ | Що там |
+|---|---|---|
+| `/` | усі | каталог акцій, фільтри, популярні заклади |
+| `/place/:id` | усі | заклад, його акції, відгуки, карта |
+| `/login`, `/register`, `/forgot-password` | гості | вхід, реєстрація, відновлення пароля |
+| `/favorites` | після входу | збережені акції (активні / завершені) |
+| `/merchant` | бізнес, адмін | кабінет: огляд, акції, заклади |
+| `/admin` | адмін | модерація, користувачі, акції |
+
+## Адаптивність
+
+Інтерфейс перевірено на ширинах 360, 390, 768, 1024 і 1440 px.
+На телефоні (≤ 768 px) з'являється нижня панель навігації, модальні вікна відкриваються «шторкою» знизу,
+таблиці перетворюються на картки.

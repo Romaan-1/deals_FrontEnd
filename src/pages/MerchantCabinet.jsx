@@ -2,9 +2,10 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Store, Plus, TicketPercent, LayoutDashboard, Clock, CheckCircle2, Hourglass, Star, Pencil, Trash2,
-  ExternalLink, MapPin, Phone, AlertTriangle, CalendarClock, MessageSquare
+  ExternalLink, MapPin, Phone, AlertTriangle, CalendarClock, MessageSquare, EyeOff, Ban
 } from 'lucide-react';
 import api, { errorMessage } from '../api/client';
+import { discountTone } from '../utils/discount';
 import { isImageUrl, resolveImageUrl, pluralUk, formatDate } from '../utils/format';
 import { Alert, Badge, EmptyState, Field, Modal, PageHeader, Spinner, Tabs } from '../components/ui';
 import ImageInput from '../components/ImageInput';
@@ -22,6 +23,8 @@ const EMPTY_PROMO = { place_id: '', title: '', description: '', discount_value: 
 
 // Статус акції для кабінету
 const promoStatus = (promo) => {
+  if (promo.is_hidden) return { key: 'hidden', label: 'Приховано адміністратором', tone: 'danger', icon: EyeOff };
+  if (promo.place_is_rejected) return { key: 'pending', label: 'Заклад відхилено', tone: 'danger', icon: Ban };
   if (promo.place_is_verified === false) return { key: 'pending', label: 'Чекає модерації закладу', tone: 'warning', icon: Hourglass };
   if (promo.is_active === false) return { key: 'ended', label: 'Вимкнена', tone: 'muted', icon: Clock };
   if (promo.end_date && new Date(promo.end_date).getTime() <= Date.now()) return { key: 'ended', label: 'Завершена', tone: 'muted', icon: Clock };
@@ -105,7 +108,9 @@ function MerchantCabinet({ user, showToast }) {
       ended: withStatus.filter((p) => p.status.key === 'ended'),
       pendingPromos: withStatus.filter((p) => p.status.key === 'pending').length,
       verified: places.filter((p) => p.is_verified).length,
-      pendingPlaces: places.filter((p) => !p.is_verified),
+      pendingPlaces: places.filter((p) => !p.is_verified && !p.rejection_reason),
+      rejectedPlaces: places.filter((p) => !p.is_verified && p.rejection_reason),
+      hidden: withStatus.filter((p) => p.status.key === 'hidden'),
       avgRating,
       reviewsTotal
     };
@@ -126,7 +131,7 @@ function MerchantCabinet({ user, showToast }) {
     setFormError('');
     setPlaceModal(
       place
-        ? { mode: 'edit', data: { ...EMPTY_PLACE, ...Object.fromEntries(Object.keys(EMPTY_PLACE).map((k) => [k, place[k] ?? ''])), id: place.id } }
+        ? { mode: 'edit', wasRejected: Boolean(place.rejection_reason), reason: place.rejection_reason, data: { ...EMPTY_PLACE, ...Object.fromEntries(Object.keys(EMPTY_PLACE).map((k) => [k, place[k] ?? ''])), id: place.id } }
         : { mode: 'create', data: { ...EMPTY_PLACE, region_id: regions[0]?.id || '', category_id: categories[0]?.id || '' } }
     );
   };
@@ -168,7 +173,7 @@ function MerchantCabinet({ user, showToast }) {
       const body = { ...d, region_id: Number(d.region_id), category_id: Number(d.category_id) };
       if (placeModal.mode === 'edit') {
         await api.put(`/places/${d.id}`, body);
-        showToast('Заклад оновлено', 'success');
+        showToast(placeModal.wasRejected ? 'Зміни збережено — заклад знову надіслано на перевірку' : 'Заклад оновлено', 'success');
       } else {
         await api.post('/places', body);
         showToast('Заклад надіслано на перевірку адміністратору', 'success');
@@ -347,10 +352,25 @@ function MerchantCabinet({ user, showToast }) {
               <div className="panel-head">
                 <h2 className="panel-title"><AlertTriangle size={18} /> Потребує уваги</h2>
               </div>
-              {stats.pendingPlaces.length + stats.endingSoon.length + stats.ended.length === 0 ? (
+              {stats.rejectedPlaces.length + stats.hidden.length + stats.pendingPlaces.length + stats.endingSoon.length + stats.ended.length === 0 ? (
                 <p className="muted">Усе гаразд — нічого термінового. 🎉</p>
               ) : (
                 <ul className="attention-list">
+                  {stats.rejectedPlaces.map((p) => (
+                    <li key={`rej-${p.id}`}>
+                      <Badge tone="danger" icon={Ban}>Відхилено</Badge>
+                      <span>Заклад <strong>{p.name}</strong> не пройшов перевірку. Причина: «{p.rejection_reason}».</span>
+                      <button type="button" className="btn btn-sm btn-secondary" onClick={() => openPlaceModal(p)}>Виправити</button>
+                    </li>
+                  ))}
+                  {stats.hidden.map((p) => (
+                    <li key={`hid-${p.id}`}>
+                      <Badge tone="danger" icon={EyeOff}>Приховано</Badge>
+                      <span>
+                        Акцію <strong>{p.title}</strong> приховав адміністратор{p.hidden_reason ? `: «${p.hidden_reason}»` : ''}. Її не видно покупцям.
+                      </span>
+                    </li>
+                  ))}
                   {stats.pendingPlaces.map((p) => (
                     <li key={`pl-${p.id}`}>
                       <Badge tone="warning" icon={Hourglass}>Перевірка</Badge>
@@ -386,7 +406,8 @@ function MerchantCabinet({ user, showToast }) {
               { key: 'all', label: 'Усі', n: promos.length },
               { key: 'live', label: 'Активні', n: stats.live },
               { key: 'pending', label: 'На модерації', n: stats.pendingPromos },
-              { key: 'ended', label: 'Завершені', n: stats.ended.length }
+              { key: 'ended', label: 'Завершені', n: stats.ended.length },
+              ...(stats.hidden.length ? [{ key: 'hidden', label: 'Приховані', n: stats.hidden.length }] : [])
             ].map((f) => (
               <button
                 key={f.key}
@@ -420,7 +441,7 @@ function MerchantCabinet({ user, showToast }) {
                     <Thumb url={p.image_url} fallback="🎁" />
                     <div className="row-main">
                       <div className="row-title">
-                        <span className="row-discount">{p.discount_value}</span>
+                        <span className={`row-discount tone-${discountTone(p.discount_value)}`}>{p.discount_value}</span>
                         {p.title}
                       </div>
                       <div className="row-meta">
@@ -429,6 +450,7 @@ function MerchantCabinet({ user, showToast }) {
                           <CalendarClock size={13} />
                           {p.end_date ? `до ${formatDate(p.end_date)}` : 'Безстрокова'}
                         </span>
+                        {p.is_hidden && p.hidden_reason && <span className="row-reason">Причина: {p.hidden_reason}</span>}
                       </div>
                     </div>
                     <Badge tone={p.status.tone} icon={StatusIcon}>{p.status.label}</Badge>
@@ -462,7 +484,7 @@ function MerchantCabinet({ user, showToast }) {
         ) : (
           <div className="venue-grid">
             {places.map((pl) => (
-              <article key={pl.id} className="venue-card">
+              <article key={pl.id} className={`venue-card ${pl.rejection_reason ? 'is-rejected' : ''}`}>
                 <div className="venue-head">
                   <Thumb url={pl.logo_url} fallback="🏬" fit="contain" />
                   <div className="venue-title">
@@ -470,7 +492,9 @@ function MerchantCabinet({ user, showToast }) {
                     <div className="venue-badges">
                       {pl.is_verified
                         ? <Badge tone="success" icon={CheckCircle2}>Підтверджено</Badge>
-                        : <Badge tone="warning" icon={Hourglass}>Очікує модерації</Badge>}
+                        : pl.rejection_reason
+                          ? <Badge tone="danger" icon={Ban}>Відхилено</Badge>
+                          : <Badge tone="warning" icon={Hourglass}>Очікує модерації</Badge>}
                       {pl.category_name && <Badge tone="muted">{pl.category_name}</Badge>}
                     </div>
                   </div>
@@ -481,6 +505,14 @@ function MerchantCabinet({ user, showToast }) {
                   {pl.working_hours && <li><Clock size={14} /> {pl.working_hours}</li>}
                   {pl.phone && <li><Phone size={14} /> {pl.phone}</li>}
                 </ul>
+
+                {pl.rejection_reason && (
+                  <p className="reason-note">
+                    <strong>Причина відхилення:</strong> {pl.rejection_reason}
+                    <br />
+                    <span className="muted">Виправте дані — після збереження заклад автоматично повернеться на перевірку.</span>
+                  </p>
+                )}
 
                 <div className="venue-stats">
                   <div>
@@ -502,9 +534,9 @@ function MerchantCabinet({ user, showToast }) {
                     <Plus size={15} /> Акція
                   </button>
                   <button type="button" className="btn btn-secondary btn-sm" onClick={() => openPlaceModal(pl)}>
-                    <Pencil size={15} /> Редагувати
+                    <Pencil size={15} /> {pl.rejection_reason ? 'Виправити' : 'Редагувати'}
                   </button>
-                  <Link to={`/place/${pl.id}`} className="btn btn-ghost btn-sm">
+                  <Link to={`/places/${pl.id}`} className="btn btn-ghost btn-sm">
                     <ExternalLink size={15} /> Сторінка
                   </Link>
                 </div>
@@ -524,7 +556,7 @@ function MerchantCabinet({ user, showToast }) {
           <>
             <button type="button" className="btn btn-secondary" onClick={() => setPlaceModal(null)}>Скасувати</button>
             <button type="submit" form="place-form" className="btn btn-primary" disabled={saving}>
-              {saving ? 'Зберігаю…' : placeModal?.mode === 'edit' ? 'Зберегти зміни' : 'Надіслати на перевірку'}
+              {saving ? 'Зберігаю…' : placeModal?.mode === 'edit' ? (placeModal.wasRejected ? 'Зберегти й надіслати повторно' : 'Зберегти зміни') : 'Надіслати на перевірку'}
             </button>
           </>
         }
@@ -532,6 +564,11 @@ function MerchantCabinet({ user, showToast }) {
         {placeModal && (
           <form id="place-form" onSubmit={savePlace} className="form-grid" noValidate>
             {formError && <div className="span-2"><Alert type="error">{formError}</Alert></div>}
+            {placeModal.wasRejected && (
+              <div className="span-2">
+                <Alert type="error">Адміністратор відхилив заклад: «{placeModal.reason}». Виправте дані та збережіть — заклад знову піде на перевірку.</Alert>
+              </div>
+            )}
             {placeModal.mode === 'create' && (
               <div className="span-2">
                 <Alert type="info">Після створення заклад перевірить адміністратор. Акції з'являться в каталозі після підтвердження.</Alert>
