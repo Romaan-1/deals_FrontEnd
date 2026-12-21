@@ -1,108 +1,443 @@
-import { useEffect, useState } from 'react';
-import axios from 'axios';
+import { useState, useEffect, useCallback, useMemo } from 'react';
+import { Link } from 'react-router-dom';
+import {
+  Shield, LayoutDashboard, Hourglass, Users, TicketPercent, Store, RefreshCw, Check, ExternalLink, Trash2, Search,
+  MapPin, Clock, Phone, Mail, CheckCircle2, CalendarClock, UserCog
+} from 'lucide-react';
+import api, { errorMessage } from '../api/client';
+import { isImageUrl, resolveImageUrl, formatDate } from '../utils/format';
+import { Alert, Badge, EmptyState, PageHeader, Spinner, Tabs } from '../components/ui';
 
-export default function AdminPanel({ token }) {
-    const [pendingPlaces, setPendingPlaces] = useState([]);
-    const [activeTab, setActiveTab] = useState('requests');
+const ROLE_LABELS = { user: 'Користувач', merchant: 'Бізнес', admin: 'Адміністратор' };
+const ROLE_TONES = { user: 'muted', merchant: 'success', admin: 'warning' };
 
-    const fetchPending = () => {
-        axios.get('http://localhost:5000/api/admin/places/pending', {
-            headers: { Authorization: `Bearer ${token}` }
-        })
-            .then(res => setPendingPlaces(res.data))
-            .catch(err => console.error(err));
-    };
+const initialsOf = (name = '') =>
+  name.split(/\s+/).filter(Boolean).map((w) => w[0]).slice(0, 2).join('').toUpperCase() || '?';
 
-    useEffect(() => {
-        fetchPending();
-    }, [token]);
-
-    const handleApprove = (id, isApproved) => {
-        axios.put(`http://localhost:5000/api/admin/places/${id}/approve`,
-            { is_verified: isApproved },
-            { headers: { Authorization: `Bearer ${token}` } }
-        )
-            .then(() => {
-                alert(isApproved ? 'Заклад підтверджено!' : 'Запит відхилено');
-                fetchPending();
-            });
-    };
-
-    return (
-        <div style={{ minHeight: '100vh', background: '#0f172a', color: '#f8fafc', padding: '24px' }}>
-            {/* Шапка */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '18px', fontWeight: 'bold' }}>
-                <PromoLogo size={28} fontSize="20px" />
-                <span>Admin Panel</span>
-            </div>
-
-            <div style={{ display: 'grid', gridTemplateColumns: '240px 1fr', gap: '24px' }}>
-                {/* Темне бічне меню */}
-                <div style={{ background: '#1e293b', borderRadius: '16px', padding: '16px', height: 'fit-content' }}>
-                    <div
-                        onClick={() => setActiveTab('requests')}
-                        style={{ padding: '12px 16px', borderRadius: '10px', background: activeTab === 'requests' ? '#334155' : 'transparent', fontWeight: '600', cursor: 'pointer', color: '#fff', marginBottom: '8px' }}
-                    >
-                        Запити закладів ({pendingPlaces.length})
-                    </div>
-                    <div style={{ padding: '12px 16px', color: '#64748b', cursor: 'not-allowed', marginBottom: '8px' }}>
-                        Скарги на акції (0)
-                    </div>
-                    <div style={{ padding: '12px 16px', color: '#64748b', cursor: 'not-allowed', marginBottom: '8px' }}>
-                        Користувачі
-                    </div>
-                    <div style={{ padding: '12px 16px', color: '#64748b', cursor: 'not-allowed' }}>
-                        Системний лог
-                    </div>
-                </div>
-
-                {/* Основна зона */}
-                <div>
-                    <h3 style={{ fontSize: '22px', fontWeight: 'bold', marginBottom: '20px' }}>
-                        Запити на підтвердження закладів
-                    </h3>
-
-                    <div style={{ background: '#1e293b', borderRadius: '16px', padding: '24px' }}>
-                        {pendingPlaces.length === 0 ? (
-                            <p style={{ color: '#94a3b8' }}>Немає нових запитів на модерацію.</p>
-                        ) : (
-                            <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '14px' }}>
-                                <thead>
-                                    <tr style={{ borderBottom: '1px solid #334155', color: '#94a3b8' }}>
-                                        <th style={{ padding: '12px' }}>Назва закладу</th>
-                                        <th style={{ padding: '12px' }}>Категорія / Місто</th>
-                                        <th style={{ padding: '12px' }}>Дата реєстрації</th>
-                                        <th style={{ padding: '12px' }}>Рішення</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {pendingPlaces.map(p => (
-                                        <tr key={p.id} style={{ borderBottom: '1px solid #334155' }}>
-                                            <td style={{ padding: '16px 12px', fontWeight: 'bold' }}>{p.name}</td>
-                                            <td style={{ padding: '16px 12px', color: '#cbd5e1' }}>{p.category_name} • {p.region_name}</td>
-                                            <td style={{ padding: '16px 12px', color: '#94a3b8' }}>Сьогодні, 14:20</td>
-                                            <td style={{ padding: '16px 12px', display: 'flex', gap: '8px' }}>
-                                                <button
-                                                    onClick={() => handleApprove(p.id, true)}
-                                                    style={{ background: '#10b981', color: '#fff', border: 'none', padding: '6px 12px', borderRadius: '6px', fontWeight: 'bold', cursor: 'pointer' }}
-                                                >
-                                                    Прийняти
-                                                </button>
-                                                <button
-                                                    onClick={() => handleApprove(p.id, false)}
-                                                    style={{ background: '#ef4444', color: '#fff', border: 'none', padding: '6px 12px', borderRadius: '6px', fontWeight: 'bold', cursor: 'pointer' }}
-                                                >
-                                                    Відхилити
-                                                </button>
-                                            </td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        )}
-                    </div>
-                </div>
-            </div>
-        </div>
-    );
+function Thumb({ url, fallback, fit = 'cover' }) {
+  return (
+    <div className={`thumb fit-${fit}`}>
+      {isImageUrl(url) ? <img src={resolveImageUrl(url)} alt="" /> : <span>{url || fallback}</span>}
+    </div>
+  );
 }
+
+function StatCard({ icon: Icon, label, value, hint, tone = 'accent' }) {
+  return (
+    <div className={`stat-card tone-${tone}`}>
+      <div className="stat-icon"><Icon size={20} /></div>
+      <div className="stat-label">{label}</div>
+      <div className="stat-value">{value}</div>
+      {hint && <div className="stat-hint">{hint}</div>}
+    </div>
+  );
+}
+
+// ==========================================
+// АДМІН-ПАНЕЛЬ (/admin)
+// ==========================================
+function AdminPanel({ user, showToast }) {
+  const [tab, setTab] = useState('overview');
+  const [stats, setStats] = useState(null);
+  const [users, setUsers] = useState([]);
+  const [pending, setPending] = useState([]);
+  const [promos, setPromos] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [busyId, setBusyId] = useState(null);
+
+  const [userQuery, setUserQuery] = useState('');
+  const [roleFilter, setRoleFilter] = useState('all');
+  const [promoQuery, setPromoQuery] = useState('');
+  const [promoFilter, setPromoFilter] = useState('all');
+
+  // Кожен блок вантажиться окремо: якщо впаде один запит, інші дані все одно покажуться
+  const load = useCallback(async () => {
+    setLoadError('');
+    const requests = [
+      ['статистику', '/admin/stats', setStats],
+      ['користувачів', '/admin/users', setUsers],
+      ['заклади на модерації', '/admin/places/pending', setPending],
+      ['акції', '/admin/promotions', setPromos]
+    ];
+    const results = await Promise.allSettled(requests.map(([, url]) => api.get(url)));
+    const failed = [];
+    results.forEach((res, i) => {
+      const [label, , apply] = requests[i];
+      if (res.status === 'fulfilled') apply(res.value.data);
+      else failed.push(`${label} (${res.reason?.response?.status ? `код ${res.reason.response.status}` : 'сервер недоступний'})`);
+    });
+    if (failed.length) setLoadError(`Не вдалося завантажити: ${failed.join(', ')}.`);
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const approvePlace = async (place) => {
+    setBusyId(`place-${place.id}`);
+    try {
+      await api.put(`/admin/places/${place.id}/approve`, { is_verified: true });
+      setPending((list) => list.filter((p) => p.id !== place.id));
+      showToast(`Заклад «${place.name}» підтверджено`, 'success');
+      load();
+    } catch (err) {
+      showToast(errorMessage(err, 'Не вдалося підтвердити заклад'), 'error');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const changeRole = async (target, role) => {
+    if (role === target.role) return;
+    if (role === 'admin' && !window.confirm(`Надати ${target.full_name} права адміністратора?`)) return;
+    setBusyId(`user-${target.id}`);
+    try {
+      await api.put(`/admin/users/${target.id}/role`, { role });
+      setUsers((list) => list.map((u) => (u.id === target.id ? { ...u, role } : u)));
+      showToast(`Роль змінено: ${ROLE_LABELS[role]}`, 'success');
+    } catch (err) {
+      showToast(errorMessage(err, 'Не вдалося змінити роль'), 'error');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const deletePromo = async (promo) => {
+    if (!window.confirm(`Видалити акцію «${promo.title}» з платформи?`)) return;
+    setBusyId(`promo-${promo.id}`);
+    try {
+      await api.delete(`/promotions/${promo.id}`);
+      setPromos((list) => list.filter((p) => p.id !== promo.id));
+      showToast('Акцію видалено', 'success');
+    } catch (err) {
+      showToast(errorMessage(err, 'Не вдалося видалити акцію'), 'error');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  // ---------- Фільтри ----------
+  const roleCounts = useMemo(
+    () => users.reduce((acc, u) => ({ ...acc, [u.role]: (acc[u.role] || 0) + 1 }), {}),
+    [users]
+  );
+
+  const shownUsers = users.filter((u) => {
+    const q = userQuery.trim().toLowerCase();
+    const matches = !q || u.full_name?.toLowerCase().includes(q) || u.email?.toLowerCase().includes(q);
+    return matches && (roleFilter === 'all' || u.role === roleFilter);
+  });
+
+  const promoState = (p) => (!p.place_is_verified ? 'unverified' : p.is_live ? 'live' : 'ended');
+  const promoCounts = useMemo(
+    () => promos.reduce((acc, p) => ({ ...acc, [promoState(p)]: (acc[promoState(p)] || 0) + 1 }), {}),
+    [promos]
+  );
+  const shownPromos = promos.filter((p) => {
+    const q = promoQuery.trim().toLowerCase();
+    const matches = !q || p.title?.toLowerCase().includes(q) || p.place_name?.toLowerCase().includes(q);
+    return matches && (promoFilter === 'all' || promoState(p) === promoFilter);
+  });
+
+  if (loading) return <div className="page"><Spinner label="Завантажуємо панель…" /></div>;
+
+  const s = stats || {};
+  const newestUsers = [...users].sort((a, b) => new Date(b.created_at) - new Date(a.created_at)).slice(0, 5);
+
+  const renderPendingCard = (pl) => (
+    <article key={pl.id} className="venue-card">
+      <div className="venue-head">
+        <Thumb url={pl.logo_url} fallback="🏬" fit="contain" />
+        <div className="venue-title">
+          <h3>{pl.name}</h3>
+          <div className="venue-badges">
+            <Badge tone="warning" icon={Hourglass}>Очікує перевірки</Badge>
+            {pl.category_name && <Badge tone="muted">{pl.category_name}</Badge>}
+          </div>
+        </div>
+      </div>
+      <ul className="venue-info">
+        <li><MapPin size={14} /> {[pl.region_name, pl.address].filter(Boolean).join(', ')}</li>
+        {pl.working_hours && <li><Clock size={14} /> {pl.working_hours}</li>}
+        {pl.phone && <li><Phone size={14} /> {pl.phone}</li>}
+        <li><Mail size={14} /> {pl.merchant_name ? `${pl.merchant_name} · ` : ''}{pl.merchant_email || 'власник невідомий'}</li>
+        {pl.created_at && <li><CalendarClock size={14} /> Заявка від {formatDate(pl.created_at)}</li>}
+      </ul>
+      <div className="venue-actions">
+        <button
+          type="button"
+          className="btn btn-success btn-sm"
+          onClick={() => approvePlace(pl)}
+          disabled={busyId === `place-${pl.id}`}
+        >
+          <Check size={15} /> Підтвердити
+        </button>
+        <Link to={`/place/${pl.id}`} className="btn btn-secondary btn-sm">
+          <ExternalLink size={15} /> Переглянути
+        </Link>
+      </div>
+    </article>
+  );
+
+  return (
+    <div className="page">
+      <PageHeader
+        eyebrow={<><Shield size={14} /> Адмін-панель</>}
+        title="Керування платформою"
+        subtitle="Модерація закладів, ролі користувачів та контроль акцій."
+        actions={
+          <button type="button" className="btn btn-secondary" onClick={() => { setLoading(true); load(); }}>
+            <RefreshCw size={16} /> Оновити
+          </button>
+        }
+      />
+
+      {loadError && (
+        <Alert type="error" action={<button type="button" className="btn btn-sm btn-secondary" onClick={load}>Повторити</button>}>
+          {loadError}
+        </Alert>
+      )}
+
+      <div className="toolbar">
+        <Tabs
+          active={tab}
+          onChange={setTab}
+          tabs={[
+            { key: 'overview', label: 'Огляд', icon: LayoutDashboard },
+            { key: 'moderation', label: 'Модерація', icon: Hourglass, count: pending.length },
+            { key: 'users', label: 'Користувачі', icon: Users, count: users.length },
+            { key: 'promos', label: 'Акції', icon: TicketPercent, count: promos.length }
+          ]}
+        />
+      </div>
+
+      {/* ================= ОГЛЯД ================= */}
+      {tab === 'overview' && (
+        <>
+          <div className="stats-grid">
+            <StatCard
+              icon={Users}
+              label="Користувачі"
+              value={s.users?.total ?? users.length}
+              hint={`${s.users?.users_count ?? roleCounts.user ?? 0} клієнтів · ${s.users?.merchants_count ?? roleCounts.merchant ?? 0} бізнесів`}
+            />
+            <StatCard
+              icon={Store}
+              label="Заклади"
+              value={s.places?.total ?? '—'}
+              tone="success"
+              hint={`${s.places?.verified ?? 0} підтверджено`}
+            />
+            <StatCard
+              icon={TicketPercent}
+              label="Активні акції"
+              value={s.promotions?.active ?? '—'}
+              tone="accent"
+              hint={`з ${s.promotions?.total ?? promos.length} усього`}
+            />
+            <StatCard
+              icon={Hourglass}
+              label="Чекають модерації"
+              value={pending.length}
+              tone={pending.length ? 'danger' : 'success'}
+              hint={pending.length ? 'Перевірте заявки закладів' : 'Черга порожня'}
+            />
+          </div>
+
+          <div className="admin-overview">
+            <div className="panel">
+              <div className="panel-head">
+                <h2 className="panel-title"><Hourglass size={18} /> Черга модерації</h2>
+                {pending.length > 2 && (
+                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => setTab('moderation')}>Усі заявки</button>
+                )}
+              </div>
+              {pending.length === 0 ? (
+                <p className="muted">Нових заявок немає. 🎉</p>
+              ) : (
+                <ul className="attention-list">
+                  {pending.slice(0, 4).map((pl) => (
+                    <li key={pl.id}>
+                      <Thumb url={pl.logo_url} fallback="🏬" fit="contain" />
+                      <span>
+                        <strong>{pl.name}</strong>
+                        <br />
+                        <span className="muted">{[pl.region_name, pl.category_name].filter(Boolean).join(' · ')}</span>
+                      </span>
+                      <button type="button" className="btn btn-success btn-sm" onClick={() => approvePlace(pl)} disabled={busyId === `place-${pl.id}`}>
+                        <Check size={15} /> Підтвердити
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            <div className="panel">
+              <div className="panel-head">
+                <h2 className="panel-title"><UserCog size={18} /> Нові користувачі</h2>
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setTab('users')}>Усі</button>
+              </div>
+              <ul className="mini-user-list">
+                {newestUsers.map((u) => (
+                  <li key={u.id}>
+                    <span className="avatar">{initialsOf(u.full_name)}</span>
+                    <div>
+                      <strong>{u.full_name}</strong>
+                      <span className="muted">{formatDate(u.created_at)}</span>
+                    </div>
+                    <Badge tone={ROLE_TONES[u.role]}>{ROLE_LABELS[u.role] || u.role}</Badge>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        </>
+      )}
+
+      {/* ================= МОДЕРАЦІЯ ================= */}
+      {tab === 'moderation' && (
+        pending.length === 0 ? (
+          <EmptyState icon={CheckCircle2} title="Усі заявки розглянуто" text="Коли бізнес додасть новий заклад, він з'явиться тут." />
+        ) : (
+          <div className="venue-grid">{pending.map(renderPendingCard)}</div>
+        )
+      )}
+
+      {/* ================= КОРИСТУВАЧІ ================= */}
+      {tab === 'users' && (
+        <>
+          <div className="list-toolbar">
+            <div className="field-control with-icon list-search">
+              <Search size={17} className="field-icon" />
+              <input className="input" placeholder="Пошук за ім'ям або email…" value={userQuery} onChange={(e) => setUserQuery(e.target.value)} />
+            </div>
+            <div className="filter-chips filter-row">
+              {[
+                { key: 'all', label: 'Усі', n: users.length },
+                { key: 'user', label: 'Клієнти', n: roleCounts.user || 0 },
+                { key: 'merchant', label: 'Бізнес', n: roleCounts.merchant || 0 },
+                { key: 'admin', label: 'Адміни', n: roleCounts.admin || 0 }
+              ].map((f) => (
+                <button key={f.key} type="button" className={`filter-chip ${roleFilter === f.key ? 'active' : ''}`} onClick={() => setRoleFilter(f.key)}>
+                  {f.label} <span className="chip-count">{f.n}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {shownUsers.length === 0 ? (
+            <EmptyState icon={Users} title="Нікого не знайдено" text="Спробуйте інший запит або фільтр." />
+          ) : (
+            <ul className="row-list">
+              {shownUsers.map((u) => {
+                const isMe = Number(u.id) === Number(user?.id);
+                return (
+                  <li key={u.id} className="row-item user-row">
+                    <span className="avatar avatar-lg">{initialsOf(u.full_name)}</span>
+                    <div className="row-main">
+                      <div className="row-title">
+                        {u.full_name}
+                        {isMe && <Badge tone="accent">Це ви</Badge>}
+                      </div>
+                      <div className="row-meta">
+                        <span><Mail size={13} /> {u.email}</span>
+                        {u.created_at && <span><CalendarClock size={13} /> з {formatDate(u.created_at)}</span>}
+                      </div>
+                    </div>
+                    <Badge tone={ROLE_TONES[u.role]}>{ROLE_LABELS[u.role] || u.role}</Badge>
+                    <div className="row-actions">
+                      <select
+                        className="input role-select"
+                        value={u.role}
+                        onChange={(e) => changeRole(u, e.target.value)}
+                        disabled={isMe || busyId === `user-${u.id}`}
+                        title={isMe ? 'Не можна змінити власну роль' : 'Змінити роль'}
+                        aria-label={`Роль користувача ${u.full_name}`}
+                      >
+                        <option value="user">Користувач</option>
+                        <option value="merchant">Бізнес</option>
+                        <option value="admin">Адміністратор</option>
+                      </select>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </>
+      )}
+
+      {/* ================= АКЦІЇ ================= */}
+      {tab === 'promos' && (
+        <>
+          <div className="list-toolbar">
+            <div className="field-control with-icon list-search">
+              <Search size={17} className="field-icon" />
+              <input className="input" placeholder="Пошук за назвою акції або закладу…" value={promoQuery} onChange={(e) => setPromoQuery(e.target.value)} />
+            </div>
+            <div className="filter-chips filter-row">
+              {[
+                { key: 'all', label: 'Усі', n: promos.length },
+                { key: 'live', label: 'Активні', n: promoCounts.live || 0 },
+                { key: 'ended', label: 'Завершені', n: promoCounts.ended || 0 },
+                { key: 'unverified', label: 'Заклад не перевірено', n: promoCounts.unverified || 0 }
+              ].map((f) => (
+                <button key={f.key} type="button" className={`filter-chip ${promoFilter === f.key ? 'active' : ''}`} onClick={() => setPromoFilter(f.key)}>
+                  {f.label} <span className="chip-count">{f.n}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {shownPromos.length === 0 ? (
+            <EmptyState icon={TicketPercent} title="Акцій не знайдено" text="Спробуйте інший запит або фільтр." />
+          ) : (
+            <ul className="row-list">
+              {shownPromos.map((p) => {
+                const state = promoState(p);
+                return (
+                  <li key={p.id} className="row-item">
+                    <Thumb url={p.image_url} fallback="🎁" />
+                    <div className="row-main">
+                      <div className="row-title">
+                        <span className="row-discount">{p.discount_value}</span>
+                        {p.title}
+                      </div>
+                      <div className="row-meta">
+                        <span><Store size={13} /> {p.place_name}{p.region_name ? `, ${p.region_name}` : ''}</span>
+                        <span><CalendarClock size={13} /> {p.end_date ? `до ${formatDate(p.end_date)}` : 'Безстрокова'}</span>
+                      </div>
+                    </div>
+                    {state === 'live' && <Badge tone="success" icon={CheckCircle2}>Активна</Badge>}
+                    {state === 'ended' && <Badge tone="muted" icon={Clock}>Завершена</Badge>}
+                    {state === 'unverified' && <Badge tone="warning" icon={Hourglass}>Заклад на перевірці</Badge>}
+                    <div className="row-actions">
+                      <Link to={`/place/${p.place_id}`} className="icon-btn" title="Сторінка закладу" aria-label="Сторінка закладу">
+                        <ExternalLink size={16} />
+                      </Link>
+                      <button
+                        type="button"
+                        className="icon-btn icon-btn-danger"
+                        onClick={() => deletePromo(p)}
+                        disabled={busyId === `promo-${p.id}`}
+                        title="Видалити акцію"
+                        aria-label="Видалити акцію"
+                      >
+                        <Trash2 size={16} />
+                      </button>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+export default AdminPanel;

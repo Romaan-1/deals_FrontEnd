@@ -1,12 +1,16 @@
+import './index.css';
+import './styles/ui.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { GoogleOAuthProvider } from '@react-oauth/google';
 import './index.css';
+import './styles/ui.css';
 import App from './App.jsx';
+import { GOOGLE_CLIENT_ID } from './config';
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
-    <GoogleOAuthProvider clientId="116468432473-rli6gcomg3jp72pf5m58t4srruihgqoi.apps.googleusercontent.com">
+    <GoogleOAuthProvider clientId={GOOGLE_CLIENT_ID}>
       <App />
     </GoogleOAuthProvider>
   </StrictMode>

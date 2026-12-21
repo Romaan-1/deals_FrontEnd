@@ -1768,7 +1768,6 @@ footer.site-footer {
 
 /* ---------- Адаптив ---------- */
 @media (max-width: 1024px) {
-
   .nav-label,
   .user-menu-name {
     display: none;
@@ -1807,39 +1806,6 @@ footer.site-footer {
 }
 
 @media (max-width: 640px) {
-  .header {
-    padding: 10px 14px;
-  }
-
-  .header-left {
-    width: 100%;
-    gap: 10px;
-  }
-
-  .header-left .logo-text {
-    display: none;
-  }
-
-  .header-search-wrap {
-    flex: 1;
-    min-width: 0;
-  }
-
-  .header-search-wrap .header-search {
-    width: 100%;
-  }
-
-  .header-left .nav-pill-btn span {
-    max-width: 90px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .header-right {
-    width: 100%;
-    justify-content: flex-end;
-  }
-
   .home-page {
     padding-top: 18px;
   }

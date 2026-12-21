@@ -1,0 +1,91 @@
+import { useNavigate } from 'react-router-dom';
+import { Heart, Gift, Store, MapPin } from 'lucide-react';
+import { isImageUrl, resolveImageUrl } from '../utils/format';
+import PromoCountdown from './PromoCountdown';
+
+// Картка акції — однакова на головній, сторінці закладу та в обраному
+function PromoCard({ promo, isFavorite, onToggleFavorite, onExpire, showPlace = true, expired = false }) {
+  const navigate = useNavigate();
+  const goToPlace = () => navigate(`/place/${promo.place_id}`);
+
+  const takeOffer = () => {
+    const link = promo.link_url && promo.link_url.trim();
+    if (link) {
+      window.open(link.startsWith('http') ? link : `https://${link}`, '_blank', 'noopener,noreferrer');
+    } else {
+      goToPlace();
+    }
+  };
+
+  return (
+    <article className={`card promo-card ${expired ? 'is-expired' : ''}`}>
+      {onToggleFavorite && (
+        <button
+          type="button"
+          className={`fav-btn ${isFavorite ? 'active' : ''}`}
+          onClick={(e) => {
+            e.stopPropagation();
+            onToggleFavorite(promo.id);
+          }}
+          title={isFavorite ? 'Видалити з обраного' : 'Зберегти в обране'}
+          aria-label={isFavorite ? 'Видалити з обраного' : 'Зберегти в обране'}
+          aria-pressed={Boolean(isFavorite)}
+        >
+          <Heart size={18} fill={isFavorite ? 'currentColor' : 'none'} />
+        </button>
+      )}
+
+      <div>
+        <div className="promo-media">
+          {isImageUrl(promo.image_url) ? (
+            <img src={resolveImageUrl(promo.image_url)} alt={promo.title} loading="lazy" />
+          ) : (
+            <span className="promo-media-emoji">{promo.image_url || '🎁'}</span>
+          )}
+          <span className="discount-badge">{promo.discount_value || 'Знижка'}</span>
+          {expired && <span className="expired-badge">Завершена</span>}
+        </div>
+
+        <h4 className="promo-title">{promo.title || 'Акційна пропозиція'}</h4>
+
+        {showPlace ? (
+          <>
+            <p className="promo-place">
+              <Store size={14} /> {promo.place_name || 'Заклад'}
+            </p>
+            <p className="promo-address">
+              <MapPin size={13} /> {[promo.region_name, promo.address].filter(Boolean).join(', ') || 'Адреса закладу'}
+            </p>
+          </>
+        ) : (
+          promo.description && <p className="promo-description">{promo.description}</p>
+        )}
+
+        {!expired && (
+          <div className="promo-timer">
+            <PromoCountdown endDate={promo.end_date} onExpire={() => onExpire?.(promo.id)} />
+          </div>
+        )}
+      </div>
+
+      <div className="promo-actions">
+        <button type="button" className="btn btn-primary promo-take-btn" onClick={takeOffer} disabled={expired}>
+          <Gift size={16} /> {expired ? 'Акція завершилась' : 'Забрати'}
+        </button>
+        {showPlace && (
+          <button
+            type="button"
+            className="btn btn-secondary btn-icon"
+            onClick={goToPlace}
+            title="Перейти до закладу"
+            aria-label="Перейти до закладу"
+          >
+            <Store size={17} />
+          </button>
+        )}
+      </div>
+    </article>
+  );
+}
+
+export default PromoCard;
