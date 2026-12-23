@@ -25,3 +25,8 @@ dist-ssr
 
 # Локальні налаштування
 .env
+
+# Результати браузерних тестів
+dist-e2e
+test-results
+playwright-report
