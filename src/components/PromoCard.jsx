@@ -1,14 +1,18 @@
+import { useCallback, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Heart, Gift, Store, MapPin } from 'lucide-react';
-import { isImageUrl, resolveImageUrl } from '../utils/format';
 import { discountTone } from '../utils/discount';
 import PromoCountdown from './PromoCountdown';
+import PromoImage from './PromoImage';
+import PromoModal from './PromoModal';
 import useTrackView from '../hooks/useTrackView';
 import { trackPromoClick } from '../utils/analytics';
 
 // Картка акції — однакова на головній, сторінці закладу та в обраному
 function PromoCard({ promo, isFavorite, onToggleFavorite, onExpire, showPlace = true, expired = false }) {
   const navigate = useNavigate();
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const closeDetails = useCallback(() => setDetailsOpen(false), []);
   const goToPlace = () => navigate(`/places/${promo.place_id}`);
   const viewRef = useTrackView(promo.id, !expired); // перегляд для аналітики закладу
 
@@ -41,17 +45,18 @@ function PromoCard({ promo, isFavorite, onToggleFavorite, onExpire, showPlace = 
       )}
 
       <div>
-        <div className="promo-media">
-          {isImageUrl(promo.image_url) ? (
-            <img src={resolveImageUrl(promo.image_url)} alt={promo.title} loading="lazy" />
-          ) : (
-            <span className="promo-media-emoji">{promo.image_url || '🎁'}</span>
-          )}
+        {/* Клік по фото або назві відкриває деталі акції */}
+        <div className="promo-media promo-media-click" onClick={() => setDetailsOpen(true)}>
+          <PromoImage src={promo.image_url} alt={promo.title} />
           <span className={`discount-badge tone-${discountTone(promo.discount_value)}`}>{promo.discount_value || 'Знижка'}</span>
           {expired && <span className="expired-badge">Завершена</span>}
         </div>
 
-        <h4 className="promo-title">{promo.title || 'Акційна пропозиція'}</h4>
+        <h4 className="promo-title">
+          <button type="button" className="promo-title-btn" onClick={() => setDetailsOpen(true)}>
+            {promo.title || 'Акційна пропозиція'}
+          </button>
+        </h4>
 
         {showPlace ? (
           <>
@@ -89,6 +94,17 @@ function PromoCard({ promo, isFavorite, onToggleFavorite, onExpire, showPlace = 
           </button>
         )}
       </div>
+
+      {detailsOpen && (
+        <PromoModal
+          promo={promo}
+          onClose={closeDetails}
+          isFavorite={isFavorite}
+          onToggleFavorite={onToggleFavorite}
+          showPlace={showPlace}
+          expired={expired}
+        />
+      )}
     </article>
   );
 }

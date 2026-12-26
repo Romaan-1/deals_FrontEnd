@@ -31,8 +31,8 @@ function Footer() {
 
         <div className="footer-col">
           <h4>Підтримка</h4>
-          <a href="mailto:support@promohub.com">
-            <Mail size={14} /> support@promohub.com
+          <a href="mailto:support@promohub.qpon">
+            <Mail size={14} /> support@promohub.qpon
           </a>
         </div>
       </div>

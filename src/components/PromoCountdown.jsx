@@ -7,19 +7,21 @@ const DAY = 24 * HOUR;
 
 // Людський текст залишку часу (вимога 108):
 // «Діє ще 3 дні» → «Закінчується через 5 год 12 хв» → «Закінчується через 4 хв 09 с»
-export const formatTimeLeft = (ms) => {
+// short — коротко для вузьких карток: «Ще 5 год 12 хв»
+export const formatTimeLeft = (ms, short = false) => {
+  const prefix = short ? 'Ще' : 'Закінчується через';
   if (ms >= DAY) {
     const days = Math.floor(ms / DAY);
-    return { text: `Діє ще ${days} ${pluralUk(days, ['день', 'дні', 'днів'])}`, urgent: false };
+    return { text: `${short ? 'Ще' : 'Діє ще'} ${days} ${pluralUk(days, ['день', 'дні', 'днів'])}`, urgent: false };
   }
   const hours = Math.floor(ms / HOUR);
   const minutes = Math.floor((ms % HOUR) / 60000);
-  if (hours >= 1) return { text: `Закінчується через ${hours} год ${minutes} хв`, urgent: true };
+  if (hours >= 1) return { text: `${prefix} ${hours} год ${minutes} хв`, urgent: true };
   const seconds = Math.floor((ms % 60000) / 1000);
-  return { text: `Закінчується через ${minutes} хв ${String(seconds).padStart(2, '0')} с`, urgent: true };
+  return { text: `${prefix} ${minutes} хв ${String(seconds).padStart(2, '0')} с`, urgent: true };
 };
 
-function PromoCountdown({ endDate, onExpire }) {
+function PromoCountdown({ endDate, onExpire, short = false }) {
   const [timeLeft, setTimeLeft] = useState(() => (endDate ? new Date(endDate).getTime() - Date.now() : null));
 
   // onExpire у ref, щоб нова функція від батька не перезапускала таймер
@@ -50,7 +52,7 @@ function PromoCountdown({ endDate, onExpire }) {
 
   if (!endDate || timeLeft <= 0) return null;
 
-  const { text, urgent } = formatTimeLeft(timeLeft);
+  const { text, urgent } = formatTimeLeft(timeLeft, short);
   const Icon = urgent ? Flame : Clock;
 
   return (

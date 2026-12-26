@@ -99,3 +99,56 @@ test('Пошук без результатів показує порожній �
   await expect(promoCards(page)).toHaveCount(0);
   await expect(page.locator('.empty-title')).toBeVisible();
 });
+
+test.describe('Деталі акції', () => {
+  test('клік по назві відкриває вікно з умовами, терміном і закладом', async ({ openAs }) => {
+    const page = await openAs('user');
+    await page.goto('/');
+    const card = promoCards(page).filter({ hasText: 'Бізнес-ланч у будні' });
+    await card.locator('.promo-title-btn').click();
+    await expect(modal(page)).toContainText('Умови акції');
+    await expect(modal(page)).toContainText('З 12:00 до 15:00.');
+
+    await modal(page).getByRole('button', { name: 'В обране' }).click();
+    await expect(modal(page).getByRole('button', { name: 'В обраному' })).toBeVisible();
+
+    await modal(page).locator('.promo-modal-place').click();
+    await expect(page).toHaveURL(/\/places\/\d+$/);
+    await expect(modal(page)).toHaveCount(0);
+  });
+
+  test('«Встигніть забрати»: найближчі до завершення, «Усі» сортує каталог, у пошуку блок сховано', async ({ openAs }) => {
+    const page = await openAs();
+    await page.goto('/');
+    const cards = page.locator('.ending-card');
+    await expect(cards).toHaveCount(3);
+    await expect(cards.first()).toContainText('Знижка на смарт-годинники');
+
+    await cards.first().click();
+    await expect(modal(page)).toContainText('Знижка на смарт-годинники');
+    await page.keyboard.press('Escape');
+    await expect(modal(page)).toHaveCount(0);
+
+    await page.locator('.ending-all').click();
+    await expect(page.locator('.sort-btn')).toContainText('Скоро закінчуються');
+    await expect(promoCards(page).first()).toContainText('Знижка на смарт-годинники');
+
+    await searchFor(page, 'піца');
+    await expect(page.locator('.ending-section')).toHaveCount(0);
+  });
+
+  test('фото акції масштабується повністю, а не обрізається', async ({ openAs }) => {
+    const pixel = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    const page = await openAs();
+    await page.route('**/api/promotions?*', async (route) => {
+      const res = await route.fetch();
+      const body = (await res.json()).map((p) => ({ ...p, image_url: 'https://img.test/photo.png' }));
+      await route.fulfill({ response: res, json: body });
+    });
+    await page.route('https://img.test/**', (route) =>
+      route.fulfill({ contentType: 'image/png', body: Buffer.from(pixel.split(',')[1], 'base64') })
+    );
+    await page.goto('/');
+    await expect(promoCards(page).first().locator('.promo-media-img')).toHaveCSS('object-fit', 'contain');
+  });
+});

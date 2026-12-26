@@ -8,6 +8,7 @@ import api from '../api/client';
 import { isImageUrl, resolveImageUrl, pluralUk } from '../utils/format';
 import CategoryIcon from '../components/CategoryIcon';
 import PromoCard from '../components/PromoCard';
+import EndingSoon from '../components/EndingSoon';
 import useFavorites from '../hooks/useFavorites';
 import useDebouncedValue from '../hooks/useDebouncedValue';
 
@@ -59,7 +60,6 @@ function MainPage({ user, activeRegion, searchQuery, showToast, onClearSearch, o
   const [popularPlaces, setPopularPlaces] = useState([]);
   const [categories, setCategories] = useState([]);
   const [selectedCategory, setSelectedCategory] = useState(null);
-  const [selectedPromoModal, setSelectedPromoModal] = useState(null);
   const [sortBy, setSortBy] = useState('newest');
   const [discountFilter, setDiscountFilter] = useState('all');
   const [sortMenuOpen, setSortMenuOpen] = useState(false);
@@ -208,6 +208,14 @@ function MainPage({ user, activeRegion, searchQuery, showToast, onClearSearch, o
     document.getElementById('offers')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
+  // «Усі» у блоці «Встигніть забрати»: каталог із сортуванням за терміном
+  const showEndingSoon = () => {
+    setSelectedCategory(null);
+    setDiscountFilter('all');
+    setSortBy('ending_soon');
+    scrollToOffers();
+  };
+
   const hasActiveFilters =
     discountFilter !== 'all' || selectedCategory !== null || Boolean(searchQuery) || Boolean(activeRegion);
 
@@ -276,6 +284,16 @@ function MainPage({ user, activeRegion, searchQuery, showToast, onClearSearch, o
           </div>
         </div>
       </section>
+
+      {/* ===== ВСТИГНІТЬ ЗАБРАТИ ===== */}
+      {!searchQuery && (
+        <EndingSoon
+          regionId={activeRegion?.id}
+          isFavorite={isFavorite}
+          onToggleFavorite={toggleFavorite}
+          onShowAll={showEndingSoon}
+        />
+      )}
 
       {/* ===== КАТЕГОРІЇ ===== */}
       <div className="section-head">
@@ -572,57 +590,6 @@ function MainPage({ user, activeRegion, searchQuery, showToast, onClearSearch, o
           </section>
         </>
       )}
-
-      {/* */}
-      {selectedPromoModal && (
-        <div className="modal-overlay" onClick={() => setSelectedPromoModal(null)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '420px', borderRadius: '24px', padding: '28px', textAlign: 'center' }}>
-            <div style={{ fontSize: '48px', marginBottom: '8px' }}>🎁</div>
-            <span style={{ background: '#ef4444', color: '#fff', padding: '4px 12px', borderRadius: '8px', fontSize: '13px', fontWeight: 'bold' }}>
-              {selectedPromoModal.discount_value}
-            </span>
-            <h3 style={{ fontSize: '20px', fontWeight: 'bold', marginTop: '12px', marginBottom: '6px' }}>
-              {selectedPromoModal.title}
-            </h3>
-            <p style={{ color: '#64748b', fontSize: '13px', marginBottom: '20px' }}>
-              🏬 {selectedPromoModal.place_name} • 📍 {selectedPromoModal.address}
-            </p>
-
-            <div style={{ background: '#f8fafc', border: '2px dashed #cbd5e1', borderRadius: '16px', padding: '16px', marginBottom: '20px' }}>
-              <div style={{ fontSize: '11px', color: '#64748b', textTransform: 'uppercase', fontWeight: 'bold', marginBottom: '4px' }}>
-                Ваш персональний купон:
-              </div>
-              <div style={{ fontSize: '22px', fontWeight: '800', color: '#4f46e5', letterSpacing: '2px' }}>
-                PROMO-{selectedPromoModal.id}2026
-              </div>
-              <div style={{ fontSize: '12px', color: '#94a3b8', marginTop: '4px' }}>
-                Покажіть цей код на касі закладу
-              </div>
-            </div>
-
-            <div style={{ display: 'flex', gap: '10px' }}>
-              <button
-                onClick={() => {
-                  navigator.clipboard.writeText(`PROMO-${selectedPromoModal.id}2026`);
-                  showToast('Промокод успішно скопійовано! 📋', 'success');
-                }}
-                style={{ flex: 1, background: '#10b981', color: '#fff', border: 'none', padding: '12px', borderRadius: '12px', fontWeight: 'bold', cursor: 'pointer', fontSize: '14px' }}
-              >
-                📋 Скопіювати
-              </button>
-              <button
-                onClick={() => setSelectedPromoModal(null)}
-                className="btn-secondary"
-                style={{ padding: '12px 16px', borderRadius: '12px', border: '1px solid #cbd5e1', background: '#fff', cursor: 'pointer', fontWeight: '600' }}
-              >
-                Закрити
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-
     </div>
   );
 }

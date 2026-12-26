@@ -1404,7 +1404,7 @@ body.dark-mode {
 
 .promo-media {
   position: relative;
-  height: 150px;
+  height: 180px;
   margin-bottom: 14px;
   border-radius: 14px;
   overflow: hidden;
@@ -1414,10 +1414,42 @@ body.dark-mode {
   justify-content: center;
 }
 
-.promo-media img {
+/* Фото видно повністю, без обрізання */
+.promo-media-img {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+/* Розмита копія заповнює вільне місце навколо фото */
+.promo-media-blur {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
+  transform: scale(1.2);
+  filter: blur(18px);
+  opacity: 0.55;
+}
+
+.promo-media-click {
+  cursor: pointer;
+}
+
+.promo-title-btn {
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.promo-title-btn:hover {
+  color: var(--accent-text);
 }
 
 .promo-media-emoji {
@@ -1509,7 +1541,7 @@ body.dark-mode {
 }
 
 .sk-media {
-  height: 150px;
+  height: 180px;
   margin-bottom: 14px;
   border-radius: 14px;
 }
@@ -1881,5 +1913,225 @@ footer.site-footer {
   .footer-inner {
     grid-template-columns: minmax(0, 1fr);
     gap: 24px;
+  }
+}
+
+/* ---------- Вікно «Деталі акції» ---------- */
+.promo-media-lg {
+  height: min(300px, 38vh);
+}
+
+.promo-modal-dates {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin-bottom: 18px;
+}
+
+.promo-modal-date {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.promo-modal-subtitle {
+  margin-bottom: 6px;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.promo-modal-text {
+  margin-bottom: 18px;
+  color: var(--text-secondary);
+  font-size: 14px;
+  line-height: 1.6;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.promo-modal-place {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--border-color);
+  border-radius: 14px;
+  background: var(--bg-surface-alt);
+  color: var(--text-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.18s ease;
+}
+
+.promo-modal-place:hover {
+  border-color: var(--accent);
+}
+
+.promo-modal-place>svg {
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+
+.promo-modal-place-icon {
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 11px;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.promo-modal-place-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 14px;
+}
+
+.promo-modal-place-info span {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.promo-modal-place-info svg {
+  vertical-align: -2px;
+}
+
+.promo-modal-fav.active {
+  color: #ef4444;
+}
+
+/* ---------- «Встигніть забрати» ---------- */
+.ending-section {
+  margin-bottom: 28px;
+}
+
+.ending-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 4px;
+  border: none;
+  background: none;
+  color: var(--accent-text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ending-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 14px;
+}
+
+.ending-card {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px;
+  border: 1px solid var(--border-color);
+  border-radius: 18px;
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.18s ease, transform 0.18s ease;
+}
+
+.ending-card:hover {
+  border-color: var(--accent);
+  transform: translateY(-2px);
+}
+
+.ending-media {
+  position: relative;
+  width: 104px;
+  height: 92px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--bg-surface-alt);
+}
+
+.ending-info {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.ending-top {
+  max-width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ending-discount {
+  flex-shrink: 0;
+  padding: 2px 8px;
+  border-radius: 7px;
+  background: #ef4444;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.ending-place {
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ending-title {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.3;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+@media (max-width: 700px) {
+
+  /* На телефоні блок гортається вбік */
+  .ending-grid {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: min(290px, 84%);
+    overflow-x: auto;
+    padding-bottom: 6px;
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+  }
+
+  .ending-grid::-webkit-scrollbar {
+    display: none;
+  }
+
+  .ending-card {
+    scroll-snap-align: start;
   }
 }
