@@ -34,6 +34,8 @@ function Footer() {
           <a href="mailto:support@promohub.qpon">
             <Mail size={14} /> support@promohub.qpon
           </a>
+          <Link to="/privacy">Політика конфіденційності</Link>
+          <Link to="/terms">Умови користування</Link>
         </div>
       </div>
 

@@ -12,6 +12,7 @@ import MerchantCabinet from './pages/MerchantCabinet';
 import FavoritesPage from './pages/FavoritesPage';
 import AdminPanel from './pages/AdminPanel';
 import ResetPasswordPage from './pages/ResetPasswordPage';
+import LegalPage from './pages/LegalPage';
 import NotFoundPage from './pages/NotFoundPage';
 
 const readStoredUser = () => {
@@ -223,6 +224,8 @@ export default function App() {
               </RequireAuth>
             }
           />
+          <Route path="/privacy" element={<LegalPage key="privacy" doc="privacy" />} />
+          <Route path="/terms" element={<LegalPage key="terms" doc="terms" />} />
           <Route path="*" element={<NotFoundPage />} />
         </Routes>
       </main>
