@@ -151,4 +151,15 @@ test.describe('Деталі акції', () => {
     await page.goto('/');
     await expect(promoCards(page).first().locator('.promo-media-img')).toHaveCSS('object-fit', 'contain');
   });
+
+  test('лічильник у банері не залежить від пошуку', async ({ openAs }) => {
+    const page = await openAs();
+    await page.goto('/');
+    const counter = page.locator('.hero-stat strong').first();
+    await expect(counter).toHaveText(/^[1-9]\d*$/);
+    const before = await counter.innerText();
+    await searchFor(page, 'zzzqqq');
+    await expect(promoCards(page)).toHaveCount(0);
+    await expect(counter).toHaveText(before);
+  });
 });

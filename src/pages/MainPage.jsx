@@ -66,6 +66,8 @@ function MainPage({ user, activeRegion, searchQuery, showToast, onClearSearch, o
   const [loadingPromos, setLoadingPromos] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [totalPromos, setTotalPromos] = useState(0);
+  // Лічильник у банері: усі акції міста, без пошуку й фільтрів (null — ще завантажується)
+  const [activePromos, setActivePromos] = useState(null);
   const requestRef = useRef(0);
   // Пошук із затримкою 250 мс — не шлемо запит на кожну літеру (вимога 103)
   const debouncedSearch = useDebouncedValue((searchQuery || '').trim(), 250);
@@ -117,6 +119,18 @@ function MainPage({ user, activeRegion, searchQuery, showToast, onClearSearch, o
       .then((res) => setPopularPlaces(Array.isArray(res.data) ? res.data : []))
       .catch(() => setPopularPlaces([]))
       .finally(() => setLoadingPlaces(false));
+  }, [activeRegion]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setActivePromos(null);
+    api
+      .get('/promotions', { params: { limit: 1, offset: 0, ...(activeRegion ? { region_id: activeRegion.id } : {}) } })
+      .then((res) => !cancelled && setActivePromos(Number(res.headers['x-total-count']) || 0))
+      .catch(() => !cancelled && setActivePromos(0));
+    return () => {
+      cancelled = true;
+    };
   }, [activeRegion]);
 
   const fetchPromotions = useCallback(
@@ -173,6 +187,7 @@ function MainPage({ user, activeRegion, searchQuery, showToast, onClearSearch, o
   const handleExpire = useCallback((id) => {
     setPromotions((prev) => prev.filter((item) => item.id !== id));
     setTotalPromos((t) => Math.max(0, t - 1));
+    setActivePromos((n) => (n === null ? n : Math.max(0, n - 1)));
   }, []);
 
   // Стрілки та затемнення країв стрічки категорій
@@ -271,8 +286,8 @@ function MainPage({ user, activeRegion, searchQuery, showToast, onClearSearch, o
 
         <div className="hero-stats">
           <div className="hero-stat">
-            <strong>{loadingPromos ? '—' : totalPromos}</strong>
-            <span>{pluralUk(totalPromos, ['активна акція', 'активні акції', 'активних акцій'])}</span>
+            <strong>{activePromos ?? '—'}</strong>
+            <span>{pluralUk(activePromos ?? 0, ['активна акція', 'активні акції', 'активних акцій'])}</span>
           </div>
           <div className="hero-stat">
             <strong>{loadingPlaces ? '—' : popularPlaces.length}</strong>

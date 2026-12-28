@@ -3254,3 +3254,32 @@ body.dark-mode .an-delta.is-down {
 .place-row .thumb {
   flex-shrink: 0;
 }
+
+/* ---------- iPhone і дуже вузькі екрани ---------- */
+/* Safari на iPhone збільшує всю сторінку, якщо шрифт поля менший за 16px */
+@media (pointer: coarse) {
+
+  input:not([type='checkbox']):not([type='radio']):not([type='file']),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
+
+/* Екрани ~320px (iPhone SE першого покоління) */
+@media (max-width: 359px) {
+
+  .filter-chips,
+  .sort-wrap {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .place-hero-actions {
+    flex-wrap: wrap;
+  }
+
+  .place-hero-actions .btn {
+    flex: 1 1 100%;
+  }
+}
