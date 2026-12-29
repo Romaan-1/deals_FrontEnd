@@ -7,6 +7,7 @@ import Footer from './components/Footer';
 import RegionModal from './components/RegionModal';
 import MainPage from './pages/MainPage';
 import PlacePage from './pages/PlacePage';
+import PromoPage from './pages/PromoPage';
 import AuthPage from './pages/AuthPage';
 import MerchantCabinet from './pages/MerchantCabinet';
 import FavoritesPage from './pages/FavoritesPage';
@@ -195,6 +196,7 @@ export default function App() {
             }
           />
           <Route path="/places/:id" element={<PlacePage user={currentUser} showToast={showToast} />} />
+          <Route path="/promo/:id" element={<PromoPage user={currentUser} showToast={showToast} />} />
           <Route path="/place/:id" element={<LegacyPlaceRedirect />} />
           <Route path="/login" element={<AuthPage onLogin={handleAuthSuccess} />} />
           <Route path="/register" element={<AuthPage onLogin={handleAuthSuccess} />} />

@@ -1,18 +1,28 @@
 import { useCallback, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Heart, Gift, Store, MapPin } from 'lucide-react';
+import { Heart, Gift, Store, MapPin, Share2 } from 'lucide-react';
 import { discountTone } from '../utils/discount';
 import PromoCountdown from './PromoCountdown';
 import PromoImage from './PromoImage';
 import PromoModal from './PromoModal';
 import useTrackView from '../hooks/useTrackView';
 import { trackPromoClick } from '../utils/analytics';
+import { nativeShare } from '../utils/share';
 
-// Картка акції — однакова на головній, сторінці закладу та в обраному
+// Картка акції - однакова на головній, сторінці закладу та в обраному
 function PromoCard({ promo, isFavorite, onToggleFavorite, onExpire, showPlace = true, expired = false }) {
   const navigate = useNavigate();
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const [sharing, setSharing] = useState(false);
+  const openDetails = (share = false) => {
+    setSharing(share);
+    setDetailsOpen(true);
+  };
   const closeDetails = useCallback(() => setDetailsOpen(false), []);
+  // На телефоні - системне меню, на комп'ютері - вікно деталей із кнопками месенджерів
+  const share = async () => {
+    if (!(await nativeShare(promo))) openDetails(true);
+  };
   const goToPlace = () => navigate(`/places/${promo.place_id}`);
   const viewRef = useTrackView(promo.id, !expired); // перегляд для аналітики закладу
 
@@ -46,14 +56,14 @@ function PromoCard({ promo, isFavorite, onToggleFavorite, onExpire, showPlace = 
 
       <div>
         {/* Клік по фото або назві відкриває деталі акції */}
-        <div className="promo-media promo-media-click" onClick={() => setDetailsOpen(true)}>
+        <div className="promo-media promo-media-click" onClick={() => openDetails()}>
           <PromoImage src={promo.image_url} alt={promo.title} />
           <span className={`discount-badge tone-${discountTone(promo.discount_value)}`}>{promo.discount_value || 'Знижка'}</span>
           {expired && <span className="expired-badge">Завершена</span>}
         </div>
 
         <h4 className="promo-title">
-          <button type="button" className="promo-title-btn" onClick={() => setDetailsOpen(true)}>
+          <button type="button" className="promo-title-btn" onClick={() => openDetails()}>
             {promo.title || 'Акційна пропозиція'}
           </button>
         </h4>
@@ -93,6 +103,11 @@ function PromoCard({ promo, isFavorite, onToggleFavorite, onExpire, showPlace = 
             <Store size={17} />
           </button>
         )}
+        {!expired && (
+          <button type="button" className="btn btn-secondary btn-icon" onClick={share} title="Поділитися" aria-label="Поділитися">
+            <Share2 size={17} />
+          </button>
+        )}
       </div>
 
       {detailsOpen && (
@@ -103,6 +118,7 @@ function PromoCard({ promo, isFavorite, onToggleFavorite, onExpire, showPlace = 
           onToggleFavorite={onToggleFavorite}
           showPlace={showPlace}
           expired={expired}
+          startSharing={sharing}
         />
       )}
     </article>

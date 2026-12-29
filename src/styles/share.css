@@ -1,0 +1,127 @@
+/* «Поділитися акцією» та сторінка /promo/:id */
+.share-panel {
+  flex: 1 1 100%;
+  min-width: 0;
+  text-align: left;
+}
+
+.share-targets {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.share-target {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 6px;
+  border: 1px solid var(--border-color);
+  border-radius: 14px;
+  background: var(--bg-surface-alt);
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: border-color 0.18s ease;
+}
+
+.share-target:hover {
+  border-color: var(--accent);
+}
+
+.share-icon {
+  width: 36px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  color: #fff;
+}
+
+.share-telegram {
+  background: #1d86c4;
+}
+
+.share-viber {
+  background: #7360f2;
+}
+
+.share-whatsapp {
+  background: #128c4b;
+}
+
+.share-link {
+  display: flex;
+  gap: 8px;
+}
+
+.share-link .input {
+  flex: 1;
+  min-width: 0;
+}
+
+.share-link .btn {
+  flex-shrink: 0;
+}
+
+.share-hint {
+  margin-top: 6px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.share-hint:empty {
+  display: none;
+}
+
+.promo-page {
+  max-width: 720px;
+}
+
+.promo-page-title {
+  margin-bottom: 18px;
+  overflow-wrap: anywhere;
+}
+
+.promo-page-card .promo-media-lg {
+  height: min(360px, 45vh);
+}
+
+.promo-page-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+@media (max-width: 560px) {
+  .promo-page-actions .btn {
+    flex: 1 1 100%;
+  }
+
+  .share-link {
+    flex-direction: column;
+  }
+}
+
+/* Панель у вікні деталей акції */
+.ui-modal-foot:has(.share-panel) {
+  flex-wrap: wrap;
+}
+
+@media (max-width: 640px) {
+  .ui-modal-foot .share-panel {
+    order: 1; /* кнопки вікна на телефоні йдуть знизу вгору */
+    flex: none;
+    width: 100%;
+  }
+}
+
+.promo-page .back-link {
+  text-decoration: none;
+}
