@@ -66,10 +66,10 @@ function MainPage({ user, activeRegion, searchQuery, showToast, onClearSearch, o
   const [loadingPromos, setLoadingPromos] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [totalPromos, setTotalPromos] = useState(0);
-  // Лічильник у банері: усі акції міста, без пошуку й фільтрів (null — ще завантажується)
+  // Лічильник у банері: усі акції міста, без пошуку й фільтрів (null - ще завантажується)
   const [activePromos, setActivePromos] = useState(null);
   const requestRef = useRef(0);
-  // Пошук із затримкою 250 мс — не шлемо запит на кожну літеру (вимога 103)
+  // Пошук із затримкою 250 мс - не шлемо запит на кожну літеру
   const debouncedSearch = useDebouncedValue((searchQuery || '').trim(), 250);
   const [loadingPlaces, setLoadingPlaces] = useState(true);
   const [catScroll, setCatScroll] = useState({ left: false, right: false });
@@ -99,7 +99,7 @@ function MainPage({ user, activeRegion, searchQuery, showToast, onClearSearch, o
   const activePromotions = promotions.filter(isNotExpired);
   const hasMore = promotions.length < totalPromos;
 
-  // Заклади з активними акціями — першими
+  // Заклади з активними акціями - першими
   const sortedPlaces = [...popularPlaces].sort(
     (a, b) => Number(b.active_promos_count || 0) - Number(a.active_promos_count || 0)
   );
@@ -111,7 +111,7 @@ function MainPage({ user, activeRegion, searchQuery, showToast, onClearSearch, o
       .catch(() => { });
   }, []);
 
-  // Популярні заклади — з урахуванням вибраного міста
+  // Популярні заклади - з урахуванням вибраного міста
   useEffect(() => {
     setLoadingPlaces(true);
     api
@@ -144,7 +144,7 @@ function MainPage({ user, activeRegion, searchQuery, showToast, onClearSearch, o
     [sortBy, discountFilter, selectedCategory, activeRegion, debouncedSearch]
   );
 
-  // Перша сторінка — при кожній зміні фільтрів
+  // Перша сторінка - при кожній зміні фільтрів
   useEffect(() => {
     const requestId = ++requestRef.current;
     setLoadingPromos(true);
@@ -166,7 +166,7 @@ function MainPage({ user, activeRegion, searchQuery, showToast, onClearSearch, o
       });
   }, [fetchPromotions]);
 
-  // «Показати ще» — наступна порція
+  // «Показати ще» - наступна порція
   const loadMore = () => {
     const requestId = requestRef.current;
     setLoadingMore(true);
@@ -251,7 +251,7 @@ function MainPage({ user, activeRegion, searchQuery, showToast, onClearSearch, o
   const emptyText = searchQuery
     ? 'Спробуйте інше слово, назву закладу або змініть категорію.'
     : hasActiveFilters
-      ? 'Спробуйте іншу категорію, місто чи розмір знижки — або скиньте всі фільтри.'
+      ? 'Спробуйте іншу категорію, місто чи розмір знижки - або скиньте всі фільтри.'
       : 'Заклади ще не додали свіжих пропозицій. Зазирніть трохи пізніше або додайте першу акцію самі.';
 
 
@@ -272,7 +272,7 @@ function MainPage({ user, activeRegion, searchQuery, showToast, onClearSearch, o
             )}
           </h1>
           <p className="hero-subtitle">
-            Кава, супермаркети, техніка та одяг — актуальні пропозиції від перевірених закладів.
+            Кава, супермаркети, техніка та одяг - актуальні пропозиції від перевірених закладів.
           </p>
           <div className="hero-actions">
             <button type="button" className="hero-btn hero-btn-light" onClick={scrollToOffers}>
@@ -286,15 +286,15 @@ function MainPage({ user, activeRegion, searchQuery, showToast, onClearSearch, o
 
         <div className="hero-stats">
           <div className="hero-stat">
-            <strong>{activePromos ?? '—'}</strong>
+            <strong>{activePromos ?? '-'}</strong>
             <span>{pluralUk(activePromos ?? 0, ['активна акція', 'активні акції', 'активних акцій'])}</span>
           </div>
           <div className="hero-stat">
-            <strong>{loadingPlaces ? '—' : popularPlaces.length}</strong>
+            <strong>{loadingPlaces ? '-' : popularPlaces.length}</strong>
             <span>{pluralUk(popularPlaces.length, ['заклад', 'заклади', 'закладів'])}</span>
           </div>
           <div className="hero-stat">
-            <strong>{categories.length || '—'}</strong>
+            <strong>{categories.length || '-'}</strong>
             <span>{pluralUk(categories.length, ['категорія', 'категорії', 'категорій'])}</span>
           </div>
         </div>

@@ -177,7 +177,7 @@ function MerchantCabinet({ user, showToast }) {
       const body = { ...d, region_id: Number(d.region_id), category_id: Number(d.category_id) };
       if (placeModal.mode === 'edit') {
         await api.put(`/places/${d.id}`, body);
-        showToast(placeModal.wasRejected ? 'Зміни збережено — заклад знову надіслано на перевірку' : 'Заклад оновлено', 'success');
+        showToast(placeModal.wasRejected ? 'Зміни збережено - заклад знову надіслано на перевірку' : 'Заклад оновлено', 'success');
       } else {
         await api.post('/places', body);
         showToast('Заклад надіслано на перевірку адміністратору', 'success');
@@ -362,7 +362,7 @@ function MerchantCabinet({ user, showToast }) {
               <StatCard
                 icon={Star}
                 label="Середній рейтинг"
-                value={stats.avgRating ? stats.avgRating.toFixed(1) : '—'}
+                value={stats.avgRating ? stats.avgRating.toFixed(1) : '-'}
                 tone="warning"
                 hint={stats.reviewsTotal ? `${stats.reviewsTotal} ${pluralUk(stats.reviewsTotal, ['відгук', 'відгуки', 'відгуків'])}` : 'Ще немає відгуків'}
               />
@@ -380,7 +380,7 @@ function MerchantCabinet({ user, showToast }) {
                 <h2 className="panel-title"><AlertTriangle size={18} /> Потребує уваги</h2>
               </div>
               {stats.rejectedPlaces.length + stats.hidden.length + stats.pendingPlaces.length + stats.endingSoon.length + stats.ended.length === 0 ? (
-                <p className="muted">Усе гаразд — нічого термінового. 🎉</p>
+                <p className="muted">Усе гаразд - нічого термінового. 🎉</p>
               ) : (
                 <ul className="attention-list">
                   {stats.rejectedPlaces.map((p) => (
@@ -451,7 +451,7 @@ function MerchantCabinet({ user, showToast }) {
             <EmptyState
               icon={TicketPercent}
               title={promos.length ? 'Немає акцій з таким статусом' : 'Ще немає жодної акції'}
-              text={promos.length ? 'Оберіть інший фільтр.' : 'Створіть першу акцію — це займе хвилину.'}
+              text={promos.length ? 'Оберіть інший фільтр.' : 'Створіть першу акцію - це займе хвилину.'}
             >
               {!promos.length && (
                 <button type="button" className="btn btn-primary" onClick={() => openPromoModal()}>
@@ -537,7 +537,7 @@ function MerchantCabinet({ user, showToast }) {
                   <p className="reason-note">
                     <strong>Причина відхилення:</strong> {pl.rejection_reason}
                     <br />
-                    <span className="muted">Виправте дані — після збереження заклад автоматично повернеться на перевірку.</span>
+                    <span className="muted">Виправте дані - після збереження заклад автоматично повернеться на перевірку.</span>
                   </p>
                 )}
 
@@ -547,7 +547,7 @@ function MerchantCabinet({ user, showToast }) {
                     <span>{pluralUk(promosByPlace[pl.id] || 0, ['активна акція', 'активні акції', 'активних акцій'])}</span>
                   </div>
                   <div>
-                    <strong>{Number(pl.reviews_count) > 0 ? Number(pl.rating).toFixed(1) : '—'}</strong>
+                    <strong>{Number(pl.reviews_count) > 0 ? Number(pl.rating).toFixed(1) : '-'}</strong>
                     <span>рейтинг</span>
                   </div>
                   <div>
@@ -602,7 +602,7 @@ function MerchantCabinet({ user, showToast }) {
             {formError && <div className="span-2"><Alert type="error">{formError}</Alert></div>}
             {placeModal.wasRejected && (
               <div className="span-2">
-                <Alert type="error">Адміністратор відхилив заклад: «{placeModal.reason}». Виправте дані та збережіть — заклад знову піде на перевірку.</Alert>
+                <Alert type="error">Адміністратор відхилив заклад: «{placeModal.reason}». Виправте дані та збережіть - заклад знову піде на перевірку.</Alert>
               </div>
             )}
             {placeModal.mode === 'create' && (
@@ -677,7 +677,7 @@ function MerchantCabinet({ user, showToast }) {
             <Field label="Знижка *" hint="Напр.: -30%, 1+1, -100 грн">
               <input className="input" value={promoModal.data.discount_value} onChange={(e) => setPromoField('discount_value', e.target.value)} placeholder="-30%" maxLength={50} />
             </Field>
-            <Field label="Діє до" hint="Порожньо — безстрокова акція">
+            <Field label="Діє до" hint="Порожньо - безстрокова акція">
               <input className="input" type="datetime-local" value={promoModal.data.end_date} onChange={(e) => setPromoField('end_date', e.target.value)} />
             </Field>
             <div className="span-2 quick-dates">
@@ -721,7 +721,7 @@ function MerchantCabinet({ user, showToast }) {
       <ConfirmModal
         open={confirm?.kind === 'promo'}
         title={`Видалити акцію «${confirm?.target?.title ?? ''}»?`}
-        text="Акція зникне з каталогу та обраного покупців. Якщо хочете лише зупинити її на час — краще відредагуйте дату завершення."
+        text="Акція зникне з каталогу та обраного покупців. Якщо хочете лише зупинити її на час - краще відредагуйте дату завершення."
         confirmLabel="Видалити акцію"
         busy={deleting}
         onConfirm={() => deletePromo(confirm.target)}
